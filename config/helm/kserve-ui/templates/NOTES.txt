@@ -1,0 +1,16 @@
+KServe UI {{ .Chart.AppVersion }} has been installed.
+
+1. Expose the UI (port-forward for local use):
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kserve-ui.fullname" . }} 8080:{{ .Values.service.port }}
+
+2. Open http://localhost:8080 and sign in with a Kubernetes token, for example:
+   kubectl -n {{ .Values.config.kserveNamespace }} create token <service-account-name>
+
+The UI acts as the signed-in user: it has no cluster permissions of its own,
+so Kubernetes RBAC applies unchanged.
+
+{{- if .Values.config.prometheusURL }}
+Prometheus metrics charts are enabled ({{ .Values.config.prometheusURL }}).
+{{- else }}
+Metrics charts are hidden. Set config.prometheusURL to your Prometheus URL to enable them.
+{{- end }}

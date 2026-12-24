@@ -1,0 +1,144 @@
+# Developer guide
+
+## Prerequisites
+
+| Tool | Version | Notes |
+| ---- | ------- | ----- |
+| Go | 1.26.8 or newer | Matches the KServe `v0.21.0` module requirement |
+| Node.js | 22 LTS or newer | Version pinned in `.nvmrc` (`nvm use`); required by the test toolchain (Vitest 4, jsdom 27) |
+| npm | 10 or newer | The project uses npm with lock files |
+| Docker | any recent version | Container builds and the kind cluster |
+| kind | 0.30 or newer | Local Kubernetes cluster |
+| kubectl | recent | Talks to the kind cluster |
+| helm | 3 or 4 | Chart development and tests |
+
+## Getting started
+
+```bash
+git clone https://github.com/kserve-ui/kserve-ui.git
+cd kserve-ui
+make help       # list targets
+make verify     # everything CI checks
+make dev        # build web app and start the backend on :8080
+```
+
+For iterative frontend work start the backend and Vite separately:
+
+```bash
+go run -ldflags "-X github.com/kserve-ui/kserve-ui/internal/version.Version=0.21.0" ./cmd/kserve-ui
+npm --prefix web run dev
+```
+
+Vite serves the app on <http://localhost:5173> and proxies `/api` to port 8080.
+
+### Kubernetes cluster
+
+`make dev-cluster` creates a kind cluster and installs KServe `v0.21.0` in
+RawDeployment mode, which is the mode used by the integration and end-to-end
+tests. Integration tests use envtest and do not need the kind cluster.
+
+## Common tasks
+
+| Task | Command |
+| ---- | ------- |
+| Format sources | `make fmt` |
+| Lint | `make lint` |
+| Backend tests with race detector | `make test-backend` |
+| Web tests with coverage | `make test-frontend` |
+| Check generated files are current | `make verify-gen` |
+| Regenerate KServe schemas | `make gen-crds` |
+| Fetch the pinned KServe source | `make fetch-kserve` |
+| Regenerate the API client | `make gen-api` |
+| Bump the KServe pin | `make kserve-bump REF=v0.21.1` |
+
+## End-to-end tests
+
+The Playwright suite lives in `tests/e2e` and runs against a cluster with
+KServe v0.21.0 and a running backend:
+
+```bash
+make dev-cluster
+make build
+KSERVE_UI_PORT=8080 ./bin/kserve-ui &
+kubectl create namespace demo
+kubectl create serviceaccount demo-sa -n demo
+kubectl create clusterrolebinding demo-admin --clusterrole=cluster-admin --serviceaccount=demo:demo-sa
+kubectl create token demo-sa -n demo > /tmp/token
+npm ci --prefix tests/e2e
+npx --prefix tests/e2e playwright install chromium
+KSERVE_UI_URL=http://127.0.0.1:8080 KSERVE_UI_TOKEN="$(cat /tmp/token)" make e2e
+```
+
+The suite covers signing in, browsing resources, creating an InferenceService
+with the wizard (including the server-side dry-run review and deletion) and
+editing one through YAML. `.github/workflows/e2e.yml` runs the same steps in a
+kind cluster nightly and when a pull request gets the `area/e2e` label.
+
+## Schema validation in the browser
+
+`web/src/lib/kubernetesSchema.ts` converts the CRD OpenAPI schemas and
+validates resources with a small interpreter instead of an eval-based
+validator: the Content Security Policy (`script-src 'self'`) blocks eval. The
+interpreter supports the keywords present in the KServe CRDs (`type`,
+`properties`, `required`, `additionalProperties`, `items`, `enum`, `anyOf`,
+`minimum`/`maximum`, `minLength`/`maxLength`, `pattern`, `minItems`/`maxItems`,
+`minProperties`/`maxProperties`). CEL rules (`x-kubernetes-validations`) are
+enforced by the API server during the dry-run validation.
+
+## Working with KServe specs
+
+The KServe source code is the specification. It is read from the checkout of
+the KServe tag matching `VERSION`, never from the documentation website. The
+repository is too large to be used as a Go module dependency, so it is fetched
+with a sparse clone:
+
+```bash
+make fetch-kserve
+ls .cache/kserve/v0.21.0
+```
+
+Places worth knowing in the fetched KServe source:
+
+| What | Path in the KServe source |
+| ---- | ------------------------- |
+| CRD manifests | `config/crd/full/` |
+| API types, defaults, validation | `pkg/apis/serving/{v1beta1,v1alpha1,v1alpha2}/` |
+| Annotation keys, ports, endpoint paths | `pkg/constants/constants.go` |
+| Inference protocol OpenAPI | `pkg/openapi/swagger.json` |
+| Model-server metrics | `python/kserve/kserve/metrics.py` |
+| Cluster configuration template | `config/configmap/inferenceservice.yaml` |
+
+Questions marked `[VERIFY]` in the delivery plan are tracked in
+`docs/internal/kservespec-0.21.md`. When you answer one, record the file and
+the value found there.
+
+## Adding a reference field
+
+1. Add an entry to the registry in `internal/references/registry.yaml` with an
+   `id`, the source resources, and the expression that produces option values.
+2. Point the overlay of the form field at the id.
+3. Add resolver tests with fixtures and a component test with mocked options.
+4. Make sure the overlay-path test still passes.
+
+## Adding a field to a form
+
+Forms are generated from schemas, so new fields appear automatically. To
+change the presentation, add the path to the kind's overlay in
+`web/src/features/create/overlays/`. Allowed overrides: order, section,
+label, help, widget, visibility condition. The overlay test fails for paths
+that do not exist in the schema.
+
+## UI conventions
+
+- Use design tokens (`bg-card`, `text-foreground`, `bg-primary`, ...) from
+  `web/src/design-system/tokens.css`; never hard-code colours.
+- Reusable primitives go to `web/src/design-system`, feature components to
+  `web/src/features/<feature>`.
+- Every loading, empty and error state needs a designed view.
+- Run the accessibility tests; axe violations fail the suite.
+
+## Submitting changes
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md). In short: branch from `main`, add
+tests, run `make verify`, commit with a signed-off Conventional Commit, and
+open a pull request.

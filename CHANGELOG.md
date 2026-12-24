@@ -1,0 +1,130 @@
+# Changelog
+
+All notable changes to KServe UI are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and this project adheres to the KServe version it targets: KServe UI `0.21.x`
+is built from KServe `0.21.x`.
+
+## [Unreleased]
+
+## [0.21.0] - 2026-12-24
+
+First release, targeting KServe v0.21.0. `VERSION` is `0.21.0`; the release
+tag is created by a maintainer following [docs/release.md](docs/release.md).
+
+### Added
+
+- **Backend (Go)**: token pass-through authentication (every request to the
+  cluster uses the signed-in user's token; the backend has no RBAC of its own),
+  per-user Kubernetes clients with a transport cache, and REST endpoints for
+  configuration, token verification (`SelfSubjectReview` +
+  `SelfSubjectRulesReview`), version detection, discovery, resource CRUD with
+  dry-run and strict field validation, Server-Sent Events watch, pod log
+  streaming, events, owned-resource discovery, cluster checks, resource
+  capacity and quotas, dynamic reference resolution, server-side dry-run
+  validation, the inference playground and a two-endpoint Prometheus proxy.
+- **KServe source pipeline**: `make fetch-kserve` fetches only the needed paths
+  of the KServe tag matching `VERSION` (sparse, blob-filtered clone; the KServe
+  repository is too large to be a Go module). `cmd/gen-crds` generates
+  `schemas/kserve/0.21.0/` (one schema per resource version, `index.json` with
+  tag and commit provenance, and raw CRDs for the integration tests);
+  `make verify` fails on drift.
+- **OpenAPI contract** (`api/openapi.yaml`) and generated TypeScript types
+  (`web/src/api/generated/schema.d.ts`), with a test that registered routes
+  and documented paths stay in sync.
+- **Frontend (React, TypeScript, Vite, Tailwind CSS, shadcn/ui-style
+  primitives)**: design tokens and light/dark themes from the KServe
+  documentation site, authenticated shell, token login page, dashboard with
+  per-kind status counts, cluster checks and recent events, sidebar navigation
+  built from the catalog and filtered by cluster discovery, generic resource
+  lists with sorting, namespace and label filters and live updates, and detail
+  pages with Overview, YAML, Events, Workloads and pods (with a streaming log
+  viewer) tabs.
+- **Create and edit**: schema-driven form engine with curated overlays for all
+  12 KServe kinds, wizard steps for InferenceService and LLMInferenceService,
+  YAML editor sync, unknown-field preservation, browser validation with a
+  no-eval schema interpreter, and server-side dry-run review before create or
+  save. Clone, delete, download YAML, edit, scale, canary traffic split and
+  rollout restart actions, all permission-gated with the missing verb named.
+- **Dynamic references** (`internal/references/registry.yaml`): model formats
+  from installed runtimes, serving runtimes, service accounts, secrets,
+  ConfigMaps, PVCs, InferenceServices, InferenceGraphs,
+  LLMInferenceServiceConfigs, Gateways, HTTPRoutes, InferencePools and storage
+  containers; forbidden sources are reported so fields fall back to free text.
+- **Accelerator picker**: shows extended resources per node (allocatable,
+  allocated, free), product labels, taints, DRA device classes and namespace
+  quota limits, and writes `limits`/`requests` for the chosen accelerator.
+- **Inference playground**: predict, infer, explain and health requests for
+  InferenceServices and OpenAI-compatible paths for LLMInferenceServices, with
+  optional headers and request history. The backend only calls the status URL
+  of the selected resource (optionally through a configured target, keeping
+  the Host header), restricts schemes and headers, does not follow redirects
+  and caps body sizes and time.
+- **Metrics**: Prometheus query/query-range proxy and charts for request rate,
+  average latency and p95 latency using `request_predict_seconds` histograms;
+  annotation switches in the InferenceService form and an "Enable metrics"
+  action on the Metrics tab.
+- **Autocomplete (M7)**: a Radix Popover + cmdk combobox is used for the
+  header namespace filter, `metadata.namespace` in forms, every dynamic
+  reference field (gateways, service accounts, model formats, runtimes,
+  configuration, secrets and the rest) and enums with more than eight options.
+  It supports typing to filter, arrow keys, Home/End, Enter, Escape, custom
+  typed values and a no-results message. `/api/v1/references/{id}` accepts
+  `search` and `limit` and reports `truncated`; name-only sources are listed
+  with the Kubernetes metadata client, so Secret and ConfigMap payloads are
+  never read, and the combobox queries the server after a pause when a large
+  namespace truncated the first page.
+- **Deployed models and allocations dashboard (M7)**: new
+  `GET /api/v1/cluster/allocations` endpoint and `/models` page listing every
+  InferenceService and LLMInferenceService with status, ready pods, model
+  format or model URI and requested CPU, memory and accelerators, attributed
+  from pod labels using the kubelet request rule. Includes summary cards,
+  CPU/memory/accelerator bars against cluster capacity, per-namespace and
+  ResourceQuota tables, search, namespace filter and sorting, plus a compact
+  dashboard card. Users who cannot list pods or nodes see estimates computed
+  from the model specs, marked as estimates, with the missing permission named.
+- **Persistent sign-in (M7)**: "Keep me signed in on this device" (checked by
+  default) stores the token in browser local storage so new tabs and a
+  reopened browser stay signed in; unchecked keeps it in the tab's session
+  storage. Other tabs synchronise through the browser `storage` event, sign-in
+  and sign-out propagate across tabs, and an expired or rejected saved token
+  returns to the login page with an explanation.
+- **Packaging**: multi-stage Dockerfile (distroless, non-root), Helm chart in
+  `config/helm/kserve-ui` and kustomize manifests in `config/default`.
+- **Open-source project files**: MIT licence, NOTICE, README, CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY, GOVERNANCE, MAINTAINERS, SUPPORT, AGENTS.md, ADRs,
+  issue and pull request templates, CODEOWNERS, Dependabot, labeler, DCO check,
+  CI (lint, unit/integration tests, generated-file check, build, Helm lint),
+  CodeQL, nightly Playwright end-to-end tests on kind with KServe v0.21.0,
+  daily KServe release tracking and a release workflow (multi-arch image,
+  chart, SBOM, cosign, GitHub release).
+- **Tests**: Go unit tests and envtest integration tests against the real
+  KServe v0.21.0 CRDs (CRUD, dry-run validation, RBAC pass-through, watch SSE,
+  log streaming, references including search/limit and metadata-only listing,
+  capacity, allocations, quotas, playground safety and metrics proxy); Vitest
+  tests with Testing Library, axe accessibility checks, schema compilation of
+  every generated CRD, overlay-path validation against the schemas, form field
+  and form section tests, combobox and token storage tests, and Playwright
+  end-to-end tests (sign-in, wizard creation with dry-run review, deployed
+  models page, deletion, YAML edit, cross-tab sign-in/sign-out and typed
+  combobox values).
+
+### Known limitations
+
+- OIDC login, kubeconfig import and multi-cluster support are not part of
+  0.21.0.
+- The playground does not stream responses and does not make gRPC requests,
+  and it does not yet read endpoint paths from HTTPRoutes for
+  LLMInferenceServices (the path field is editable and prefilled with
+  OpenAI-compatible defaults).
+- Metrics charts use the standard KServe request histograms; runtime-specific
+  metrics for LLM backends and Serverless queue-proxy panels are not charted.
+- Allocations mean requested resources (what the scheduler reserves), not live
+  usage; live usage would need a metrics server, which the UI does not require.
+  Pods without KServe labels count toward their namespace total only.
+- LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
+  `nodeGroups`); older per-model fields are not shown.
+
+[Unreleased]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/kserve-ui/kserve-ui/releases/tag/v0.21.0

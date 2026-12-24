@@ -1,0 +1,207 @@
+{
+  "kserve": {
+    "tag": "v0.21.0",
+    "commit": "d1482554fc4f66dd41aee70e01f5174e24f265bd",
+    "version": "0.21.0"
+  },
+  "generator": "kserve-ui gen-crds 1",
+  "resources": [
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "ClusterServingRuntime",
+      "plural": "clusterservingruntimes",
+      "singular": "clusterservingruntime",
+      "listKind": "ClusterServingRuntimeList",
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "clusterservingruntimes.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_clusterservingruntimes.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "ClusterStorageContainer",
+      "plural": "clusterstoragecontainers",
+      "singular": "clusterstoragecontainer",
+      "listKind": "ClusterStorageContainerList",
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "clusterstoragecontainers.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_clusterstoragecontainers.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "InferenceGraph",
+      "plural": "inferencegraphs",
+      "singular": "inferencegraph",
+      "listKind": "InferenceGraphList",
+      "shortNames": [
+        "ig"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "inferencegraphs.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_inferencegraphs.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1beta1",
+      "kind": "InferenceService",
+      "plural": "inferenceservices",
+      "singular": "inferenceservice",
+      "listKind": "InferenceServiceList",
+      "shortNames": [
+        "isvc"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "inferenceservices.v1beta1.json",
+      "manifest": "crds/serving.kserve.io_inferenceservices.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LLMInferenceServiceConfig",
+      "plural": "llminferenceserviceconfigs",
+      "singular": "llminferenceserviceconfig",
+      "listKind": "LLMInferenceServiceConfigList",
+      "scope": "Namespaced",
+      "served": true,
+      "storage": false,
+      "schema": "llminferenceserviceconfigs.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_llminferenceserviceconfigs.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha2",
+      "kind": "LLMInferenceServiceConfig",
+      "plural": "llminferenceserviceconfigs",
+      "singular": "llminferenceserviceconfig",
+      "listKind": "LLMInferenceServiceConfigList",
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "llminferenceserviceconfigs.v1alpha2.json",
+      "manifest": "crds/serving.kserve.io_llminferenceserviceconfigs.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LLMInferenceService",
+      "plural": "llminferenceservices",
+      "singular": "llminferenceservice",
+      "listKind": "LLMInferenceServiceList",
+      "shortNames": [
+        "llmisvc"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": false,
+      "schema": "llminferenceservices.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_llminferenceservices.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha2",
+      "kind": "LLMInferenceService",
+      "plural": "llminferenceservices",
+      "singular": "llminferenceservice",
+      "listKind": "LLMInferenceServiceList",
+      "shortNames": [
+        "llmisvc"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "llminferenceservices.v1alpha2.json",
+      "manifest": "crds/serving.kserve.io_llminferenceservices.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LocalModelCache",
+      "plural": "localmodelcaches",
+      "singular": "localmodelcache",
+      "listKind": "LocalModelCacheList",
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "localmodelcaches.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_localmodelcaches.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LocalModelNamespaceCache",
+      "plural": "localmodelnamespacecaches",
+      "singular": "localmodelnamespacecache",
+      "listKind": "LocalModelNamespaceCacheList",
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "localmodelnamespacecaches.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_localmodelnamespacecaches.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LocalModelNodeGroup",
+      "plural": "localmodelnodegroups",
+      "singular": "localmodelnodegroup",
+      "listKind": "LocalModelNodeGroupList",
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "localmodelnodegroups.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_localmodelnodegroups.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "LocalModelNode",
+      "plural": "localmodelnodes",
+      "singular": "localmodelnode",
+      "listKind": "LocalModelNodeList",
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "localmodelnodes.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_localmodelnodes.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "ServingRuntime",
+      "plural": "servingruntimes",
+      "singular": "servingruntime",
+      "listKind": "ServingRuntimeList",
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "servingruntimes.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_servingruntimes.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "TrainedModel",
+      "plural": "trainedmodels",
+      "singular": "trainedmodel",
+      "listKind": "TrainedModelList",
+      "shortNames": [
+        "tm"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "trainedmodels.v1alpha1.json",
+      "manifest": "crds/serving.kserve.io_trainedmodels.yaml"
+    }
+  ]
+}

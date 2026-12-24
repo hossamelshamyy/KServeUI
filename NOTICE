@@ -1,0 +1,11 @@
+KServe UI
+Copyright (c) 2026 The KServe UI Authors
+
+This product includes schema and API-derived material from KServe
+(https://github.com/kserve/kserve), Copyright The KServe Authors,
+licensed under the Apache License, Version 2.0.
+
+The Nunito typeface used by the user interface is Copyright 2014 The Nunito
+Project Authors (https://github.com/googlefonts/nunito) and is licensed under
+the SIL Open Font License, Version 1.1. It is bundled through the
+@fontsource-variable/nunito package.

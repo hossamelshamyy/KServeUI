@@ -1,0 +1,29 @@
+# Build output
+/bin/
+*.test
+*.out
+coverage.out
+
+# Web
+node_modules/
+web/dist/
+web/coverage/
+
+# End-to-end tests
+test-results/
+playwright-report/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local configuration
+.env
+.env.local
+kubeconfig*
+
+# Fetched KServe source checkouts (hack/fetch-kserve.sh)
+.cache/

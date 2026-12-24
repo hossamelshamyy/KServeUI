@@ -1,0 +1,60 @@
+name: Track KServe releases
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Find the latest stable KServe release
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "tag=$(gh api repos/kserve/kserve/releases/latest --jq .tag_name)" >> "$GITHUB_OUTPUT"
+      - name: Compare with the pinned KServe version
+        id: compare
+        run: |
+          pinned="$(tr -d '[:space:]' < VERSION)"
+          latest="${{ steps.latest.outputs.tag }}"
+          echo "pinned=$pinned latest=$latest"
+          if [ -z "$latest" ] || [ "v${pinned}" = "$latest" ]; then
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bump=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Bump KServe
+        if: steps.compare.outputs.bump == 'true'
+        run: make kserve-bump REF="${{ steps.latest.outputs.tag }}"
+      - name: Open a pull request
+        if: steps.compare.outputs.bump == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/kserve-${{ steps.latest.outputs.tag }}
+          delete-branch: true
+          signoff: true
+          title: "chore(kserve): bump to ${{ steps.latest.outputs.tag }}"
+          commit-message: "chore(kserve): bump to ${{ steps.latest.outputs.tag }}"
+          body: |
+            KServe published a new stable release: `${{ steps.latest.outputs.tag }}`.
+
+            This pull request was opened by the `kserve-track` workflow after running
+            `make kserve-bump REF=${{ steps.latest.outputs.tag }}`.
+
+            Before merging:
+            - [ ] Confirm the `[VERIFY]` items for the new version in `docs/internal/`
+            - [ ] Add overlays or reference resolvers for new or changed fields
+            - [ ] Confirm CI is green

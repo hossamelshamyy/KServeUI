@@ -1,0 +1,11 @@
+.git
+.github
+.cache
+bin
+node_modules
+web/node_modules
+web/coverage
+web/dist
+tests
+docs
+*.md

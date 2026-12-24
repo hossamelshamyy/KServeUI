@@ -1,0 +1,14 @@
+apiVersion: v2
+name: kserve-ui
+description: Web interface for creating, maintaining and scaling KServe resources
+type: application
+version: 0.21.0
+appVersion: "0.21.0"
+home: https://github.com/kserve-ui/kserve-ui
+sources:
+  - https://github.com/kserve-ui/kserve-ui
+keywords:
+  - kserve
+  - kubernetes
+  - machine-learning
+  - inference

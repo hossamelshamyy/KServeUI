@@ -1,0 +1,124 @@
+/* Copyright 2026 The KServe UI Authors
+   SPDX-License-Identifier: MIT */
+
+/*
+ * Design tokens for KServe UI.
+ *
+ * Light and dark values come from the KServe documentation website stylesheet.
+ * Status colours and code syntax colours in dark mode are UI-owned additions.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Primary scale (base #3371e3) */
+  --ks-primary-lightest: #7ea4ed;
+  --ks-primary-lighter: #588be8;
+  --ks-primary-light: #4b81e6;
+  --ks-primary: #3371e3;
+  --ks-primary-dark: #2561dc;
+  --ks-primary-darker: #235bd0;
+  --ks-primary-darkest: #1d4bab;
+
+  /* Neutrals */
+  --ks-neutral-light: #f5f7f9;
+  --ks-neutral-mid: #eaecef;
+  --ks-neutral-dark: #646464;
+
+  /* Surfaces */
+  --ks-background: #ffffff;
+  --ks-foreground: #24292e;
+  --ks-muted-foreground: #646464;
+  --ks-card: #ffffff;
+  --ks-border: rgba(60, 60, 67, 0.15);
+  --ks-border-strong: rgba(60, 60, 67, 0.2);
+
+  /* Accent and status */
+  --ks-accent: #61dafb;
+  --ks-success: #1a7f37;
+  --ks-warning: #9a6700;
+  --ks-danger: #cf222e;
+
+  /* Code */
+  --ks-code-bg: #f6f8fa;
+  --ks-code-text: #24292e;
+  --ks-code-key: #0550ae;
+  --ks-code-string: #953800;
+  --ks-code-number: #0e7490;
+  --ks-code-keyword: #0033b3;
+  --ks-code-function: #795e26;
+  --ks-code-type: #267f99;
+  --ks-code-comment: #5c6370;
+  --ks-code-variable: #6f42c1;
+
+  /* Required field badge (docs site API reference) */
+  --ks-required-bg: rgba(75, 129, 230, 0.12);
+  --ks-required-border: #588be8;
+  --ks-required-text: #3371e3;
+
+  /* Typography */
+  --ks-font-sans:
+    'Nunito Variable', 'Nunito', 'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --ks-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+
+  /* Shape */
+  --ks-radius-card: 8px;
+  --ks-radius-control: 4px;
+  --ks-radius-badge: 12px;
+  --ks-shadow-card: 0 2px 4px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.08);
+  --ks-shadow-card-hover: 0 4px 8px rgba(0, 0, 0, 0.04), 0 0 2px rgba(0, 0, 0, 0.1);
+
+  /* Layout */
+  --ks-content-width: 1340px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Primary scale (base #4f84e9) */
+  --ks-primary-lightest: #a3bef2;
+  --ks-primary-lighter: #87aaef;
+  --ks-primary-light: #6b97ec;
+  --ks-primary: #4f84e9;
+  --ks-primary-dark: #3371e3;
+  --ks-primary-darker: #2c67d5;
+  --ks-primary-darkest: #235bd0;
+
+  /* Neutrals */
+  --ks-neutral-light: #2d2d2d;
+  --ks-neutral-mid: #444444;
+  --ks-neutral-dark: #aaaaaa;
+
+  /* Surfaces */
+  --ks-background: #1b1b1d;
+  --ks-foreground: #f0f6fc;
+  --ks-muted-foreground: #aaaaaa;
+  --ks-card: #242526;
+  --ks-border: rgba(255, 255, 255, 0.14);
+  --ks-border-strong: rgba(255, 255, 255, 0.24);
+
+  /* Accent and status */
+  --ks-accent: #61dafb;
+  --ks-success: #3fb950;
+  --ks-warning: #d29922;
+  --ks-danger: #f85149;
+
+  /* Code */
+  --ks-code-bg: #2d2d2d;
+  --ks-code-text: #e6edf3;
+  --ks-code-key: #79c0ff;
+  --ks-code-string: #ffa657;
+  --ks-code-number: #56d4dd;
+  --ks-code-keyword: #d2a8ff;
+  --ks-code-function: #ffd580;
+  --ks-code-type: #7ee787;
+  --ks-code-comment: #8b949e;
+  --ks-code-variable: #d2a8ff;
+
+  /* Required field badge */
+  --ks-required-bg: rgba(75, 129, 230, 0.12);
+  --ks-required-border: #588be8;
+  --ks-required-text: #7ea4ed;
+}

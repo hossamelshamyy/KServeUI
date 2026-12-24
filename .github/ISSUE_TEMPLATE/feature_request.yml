@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest an improvement or a new capability
+labels: [kind/feature, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation you are in and what is hard or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should the UI do? Sketches or examples of the YAML involved help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Model serving (InferenceService, LLMInferenceService, InferenceGraph)
+        - Runtimes and configuration
+        - Storage and model cache
+        - Networking and gateways
+        - Accelerators and capacity
+        - Observability (logs, events, metrics)
+        - Playground
+        - User interface and accessibility
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: kserve-version
+    attributes:
+      label: KServe version you use
+      placeholder: "0.21.0"

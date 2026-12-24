@@ -1,0 +1,234 @@
+// Copyright 2026 The KServe UI Authors
+// SPDX-License-Identifier: MIT
+
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/kserve-ui/kserve-ui/internal/auth"
+)
+
+const (
+	checkStatusOK         = "ok"
+	checkStatusWarning    = "warning"
+	checkStatusError      = "error"
+	checkStatusInfo       = "info"
+	kserveConfigMapName   = "inferenceservice-config"
+	kserveDeployConfigKey = "deploy"
+)
+
+type clusterCheck struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// deploymentMode reads deploy.defaultDeploymentMode from the KServe
+// configuration ConfigMap. It returns "" when the ConfigMap or key cannot be
+// read.
+func (s *Server) deploymentMode(r *http.Request, uc *auth.UserClients) string {
+	cm, err := uc.Typed.CoreV1().ConfigMaps(s.opts.KserveNamespace).Get(r.Context(), kserveConfigMapName, metav1.GetOptions{})
+	if err != nil {
+		return ""
+	}
+	return parseDeploymentMode(cm.Data[kserveDeployConfigKey])
+}
+
+// parseDeploymentMode extracts defaultDeploymentMode from the JSON value of
+// the deploy key in inferenceservice-config.
+func parseDeploymentMode(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	var deploy struct {
+		DefaultDeploymentMode string `json:"defaultDeploymentMode"`
+	}
+	if err := json.Unmarshal([]byte(raw), &deploy); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(deploy.DefaultDeploymentMode)
+}
+
+// hasResource reports whether the API server serves a resource in a group
+// version. Missing groups, forbidden discovery or unreachable aggregated APIs
+// all count as "not available".
+func hasResource(ctx context.Context, uc *auth.UserClients, groupVersion, resource string) bool {
+	list, err := uc.Typed.Discovery().ServerResourcesForGroupVersion(groupVersion)
+	if err != nil || list == nil {
+		return false
+	}
+	for _, r := range list.APIResources {
+		if r.Name == resource {
+			return true
+		}
+	}
+	return false
+}
+
+// handleClusterChecks reports the state of KServe and its dependencies in the
+// cluster so the dashboard can explain what is missing.
+func (s *Server) handleClusterChecks(w http.ResponseWriter, r *http.Request, uc *auth.UserClients) {
+	ctx := r.Context()
+	checks := make([]clusterCheck, 0, 10)
+
+	ns := s.opts.KserveNamespace
+	controllerVersion := s.detectKServeVersion(r, uc)
+
+	// KServe controller Deployment
+	switch deploy, err := uc.Typed.AppsV1().Deployments(ns).Get(ctx, kserveControllerDeployment, metav1.GetOptions{}); {
+	case apierrors.IsNotFound(err):
+		checks = append(checks, clusterCheck{
+			ID: "kserve-controller", Title: "KServe controller", Status: checkStatusError,
+			Message: fmt.Sprintf("Deployment %s/%s was not found. Is KServe installed?", ns, kserveControllerDeployment),
+		})
+	case apierrors.IsForbidden(err):
+		checks = append(checks, clusterCheck{
+			ID: "kserve-controller", Title: "KServe controller", Status: checkStatusWarning,
+			Message: fmt.Sprintf("Your user may not read deployments in namespace %s.", ns),
+		})
+	case err != nil:
+		checks = append(checks, clusterCheck{
+			ID: "kserve-controller", Title: "KServe controller", Status: checkStatusWarning,
+			Message: "Could not read the KServe controller Deployment: " + err.Error(),
+		})
+	default:
+		available := false
+		for _, condition := range deploy.Status.Conditions {
+			if condition.Type == "Available" && condition.Status == corev1.ConditionTrue {
+				available = true
+				break
+			}
+		}
+		status := checkStatusWarning
+		message := fmt.Sprintf("Deployment %s/%s exists but is not available yet.", ns, kserveControllerDeployment)
+		if available {
+			status = checkStatusOK
+			message = fmt.Sprintf("Deployment %s/%s is available", ns, kserveControllerDeployment)
+			if controllerVersion != "" {
+				message += " (" + controllerVersion + ")"
+			}
+			message += "."
+		}
+		checks = append(checks, clusterCheck{ID: "kserve-controller", Title: "KServe controller", Status: status, Message: message})
+	}
+
+	// KServe version match
+	built := strings.TrimPrefix(s.info.KServeVersion, "v")
+	switch {
+	case controllerVersion == "":
+		checks = append(checks, clusterCheck{
+			ID: "kserve-version", Title: "KServe version", Status: checkStatusWarning,
+			Message: fmt.Sprintf("The cluster's KServe version could not be detected. This UI targets KServe %s.", s.info.KServeVersion),
+		})
+	case strings.TrimPrefix(controllerVersion, "v") == built:
+		checks = append(checks, clusterCheck{
+			ID: "kserve-version", Title: "KServe version", Status: checkStatusOK,
+			Message: fmt.Sprintf("The cluster runs KServe %s, matching this UI.", controllerVersion),
+		})
+	default:
+		checks = append(checks, clusterCheck{
+			ID: "kserve-version", Title: "KServe version", Status: checkStatusWarning,
+			Message: fmt.Sprintf("The cluster runs KServe %s but this UI was built for %s. Some fields or actions may not match.", controllerVersion, s.info.KServeVersion),
+		})
+	}
+
+	// Deployment mode
+	if mode := s.deploymentMode(r, uc); mode == "" {
+		checks = append(checks, clusterCheck{
+			ID: "deployment-mode", Title: "Deployment mode", Status: checkStatusWarning,
+			Message: fmt.Sprintf("Could not read deploy.defaultDeploymentMode from ConfigMap %s/%s.", ns, kserveConfigMapName),
+		})
+	} else {
+		checks = append(checks, clusterCheck{
+			ID: "deployment-mode", Title: "Deployment mode", Status: checkStatusOK,
+			Message: "KServe runs in " + mode + " mode.",
+		})
+	}
+
+	// KServe CRDs from the catalog
+	missing := missingKServeResources(ctx, uc, s)
+	if len(missing) == 0 {
+		checks = append(checks, clusterCheck{
+			ID: "kserve-crds", Title: "KServe resources", Status: checkStatusOK,
+			Message: "All KServe resource kinds used by this UI are installed.",
+		})
+	} else {
+		checks = append(checks, clusterCheck{
+			ID: "kserve-crds", Title: "KServe resources", Status: checkStatusWarning,
+			Message: "KServe resources missing in this cluster: " + strings.Join(missing, ", ") + ".",
+		})
+	}
+
+	// Dependencies
+	addons := []struct {
+		id, title, groupVersion, resource, missingStatus, missingMessage, presentMessage string
+	}{
+		{"cert-manager", "cert-manager", "cert-manager.io/v1", "certificates", checkStatusWarning,
+			"cert-manager is not detected. KServe needs it for webhook certificates.", "cert-manager is installed."},
+		{"gateway-api", "Gateway API", "gateway.networking.k8s.io/v1", "gateways", checkStatusInfo,
+			"Gateway API is not installed (optional).", "Gateway API is installed."},
+		{"knative", "Knative Serving", "serving.knative.dev/v1", "services", checkStatusInfo,
+			"Knative Serving is not installed (optional, needed for Serverless mode).", "Knative Serving is installed."},
+		{"keda", "KEDA", "keda.sh/v1alpha1", "scaledobjects", checkStatusInfo,
+			"KEDA is not installed (optional, needed for KEDA autoscaling).", "KEDA is installed."},
+		{"leaderworkerset", "LeaderWorkerSet", "leaderworkerset.x-k8s.io/v1", "leaderworkersets", checkStatusInfo,
+			"LeaderWorkerSet is not installed (optional, needed for multi-node LLM services).", "LeaderWorkerSet is installed."},
+		{"istio", "Istio", "networking.istio.io/v1", "virtualservices", checkStatusInfo,
+			"Istio is not installed (optional, used for some networking setups).", "Istio is installed."},
+	}
+	for _, addon := range addons {
+		if hasResource(ctx, uc, addon.groupVersion, addon.resource) {
+			checks = append(checks, clusterCheck{ID: addon.id, Title: addon.title, Status: checkStatusOK, Message: addon.presentMessage})
+		} else {
+			checks = append(checks, clusterCheck{ID: addon.id, Title: addon.title, Status: addon.missingStatus, Message: addon.missingMessage})
+		}
+	}
+
+	// Prometheus configuration of the UI itself
+	if s.opts.PrometheusURL != "" {
+		checks = append(checks, clusterCheck{
+			ID: "prometheus", Title: "Prometheus", Status: checkStatusOK,
+			Message: "Prometheus is configured for the UI; metrics charts are available.",
+		})
+	} else {
+		checks = append(checks, clusterCheck{
+			ID: "prometheus", Title: "Prometheus", Status: checkStatusInfo,
+			Message: "Prometheus is not configured (optional). Set KSERVE_UI_PROMETHEUS_URL to enable metrics charts.",
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"checks": checks})
+}
+
+func missingKServeResources(ctx context.Context, uc *auth.UserClients, s *Server) []string {
+	var missing []string
+	checked := map[string]bool{}
+	for _, res := range s.catalog.Resources() {
+		if !res.KServe {
+			continue
+		}
+		key := res.Group + "/" + res.Version + "/" + res.Resource
+		if checked[key] {
+			continue
+		}
+		checked[key] = true
+		if !hasResource(ctx, uc, res.Group+"/"+res.Version, res.Resource) {
+			missing = append(missing, fmt.Sprintf("%s (%s)", res.Kind, res.Version))
+		}
+	}
+	sort.Strings(missing)
+	return missing
+}
+
+var _ = metav1.Now

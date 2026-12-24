@@ -1,0 +1,606 @@
+// Copyright 2026 The KServe UI Authors
+// SPDX-License-Identifier: MIT
+
+import type { JsonObject } from './schemaPath'
+import { schemaProperties } from './schemaPath'
+
+export type Widget = 'reference' | 'accelerator' | 'json' | 'textarea'
+
+export interface FieldOverlay {
+  label?: string
+  help?: string
+  widget?: Widget
+  /** Reference registry id for widget "reference". */
+  reference?: string
+  /** Root path the widget writes to (accelerator picker). */
+  targetPath?: string
+  placeholder?: string
+  hidden?: boolean
+}
+
+export interface SectionOverlay {
+  id: string
+  title: string
+  description?: string
+  fields: string[]
+  advanced?: boolean
+}
+
+export interface StepOverlay {
+  id: string
+  title: string
+  sections: string[]
+}
+
+export interface Overlay {
+  kind: string
+  /** When true, only fields listed in sections are shown in the form. */
+  hideUnlisted?: boolean
+  /** Show the two Prometheus metrics annotation switches in the metadata section. */
+  metricsAnnotations?: boolean
+  sections: SectionOverlay[]
+  steps?: StepOverlay[]
+  fields: Record<string, FieldOverlay>
+}
+
+const basicSection = (namespaced: boolean): SectionOverlay => ({
+  id: 'basic',
+  title: 'Basics',
+  fields: namespaced ? ['metadata.name', 'metadata.namespace'] : ['metadata.name'],
+})
+
+const inferenceService: Overlay = {
+  kind: 'InferenceService',
+  metricsAnnotations: true,
+  sections: [
+    { ...basicSection(true), fields: [...basicSection(true).fields, 'metadata.labels'] },
+    {
+      id: 'model',
+      title: 'Model',
+      description: 'What to serve and where the model comes from.',
+      fields: [
+        'spec.predictor.model.modelFormat.name',
+        'spec.predictor.model.modelFormat.version',
+        'spec.predictor.model.storageUri',
+        'spec.predictor.model.runtime',
+        'spec.predictor.model.runtimeVersion',
+        'spec.predictor.storageContainerName',
+      ],
+    },
+    {
+      id: 'resources',
+      title: 'Resources',
+      description: 'Compute and accelerators for the predictor.',
+      fields: ['spec.predictor.model.resources', 'spec.predictor.serviceAccountName'],
+    },
+    {
+      id: 'scaling',
+      title: 'Autoscaling',
+      fields: [
+        'spec.predictor.minReplicas',
+        'spec.predictor.maxReplicas',
+        'spec.predictor.scaleMetric',
+        'spec.predictor.scaleTarget',
+      ],
+    },
+    {
+      id: 'advanced',
+      title: 'Advanced',
+      advanced: true,
+      fields: [
+        'spec.predictor.canaryTrafficPercent',
+        'spec.predictor.model.env',
+        'spec.predictor.model.args',
+        'spec.predictor.model.command',
+        'spec.predictor.nodeSelector',
+        'spec.predictor.tolerations',
+      ],
+    },
+  ],
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'model', title: 'Model', sections: ['model'] },
+    { id: 'resources', title: 'Resources', sections: ['resources', 'scaling'] },
+    { id: 'advanced', title: 'Advanced', sections: ['advanced'] },
+  ],
+  fields: {
+    'metadata.name': { label: 'Name', help: 'Name of the InferenceService.' },
+    'metadata.namespace': { label: 'Namespace' },
+    'metadata.labels': { label: 'Labels' },
+    'spec.predictor.model.modelFormat.name': {
+      label: 'Model format',
+      widget: 'reference',
+      reference: 'modelFormats',
+      help: 'Formats supported by the ServingRuntimes installed in the cluster.',
+    },
+    'spec.predictor.model.modelFormat.version': {
+      label: 'Model format version',
+      placeholder: '1',
+      help: 'Optional version of the model format, for example 1.',
+    },
+    'spec.predictor.model.storageUri': {
+      label: 'Model storage URI',
+      placeholder: 'hf://meta-llama/Llama-3.1-8B-Instruct or s3://bucket/model',
+      help: 'Where the model is stored. Hugging Face, S3, GCS, Azure, PVC and OCI URIs are supported by KServe storage containers.',
+    },
+    'spec.predictor.model.runtime': {
+      label: 'Serving runtime',
+      widget: 'reference',
+      reference: 'servingRuntimes',
+      help: 'Leave empty to let KServe pick a runtime for the model format.',
+    },
+    'spec.predictor.model.runtimeVersion': {
+      label: 'Serving runtime version',
+      placeholder: 'v0.21.0',
+    },
+    'spec.predictor.storageContainerName': {
+      label: 'Storage container',
+      widget: 'reference',
+      reference: 'storageContainers',
+      help: 'Optional explicit ClusterStorageContainer for downloading the model.',
+    },
+    'spec.predictor.model.resources': {
+      label: 'Accelerators and compute',
+      widget: 'accelerator',
+      targetPath: 'spec.predictor.model.resources',
+      help: 'Limits and requests for the predictor container, including GPUs.',
+    },
+    'spec.predictor.serviceAccountName': {
+      label: 'Service account',
+      widget: 'reference',
+      reference: 'serviceAccounts',
+    },
+    'spec.predictor.minReplicas': {
+      label: 'Minimum replicas',
+      help: '0 enables scale-to-zero where supported.',
+    },
+    'spec.predictor.maxReplicas': { label: 'Maximum replicas' },
+    'spec.predictor.scaleMetric': { label: 'Scale metric', placeholder: 'concurrency or rps' },
+    'spec.predictor.scaleTarget': { label: 'Scale target' },
+    'spec.predictor.canaryTrafficPercent': {
+      label: 'Canary traffic percent',
+      help: 'Percentage of traffic sent to the latest revision during a rollout.',
+    },
+    'spec.predictor.model.env': {
+      label: 'Environment variables (JSON array)',
+      widget: 'json',
+      help: 'A JSON array of Kubernetes EnvVar objects.',
+    },
+    'spec.predictor.model.args': { label: 'Container arguments' },
+    'spec.predictor.model.command': { label: 'Container command' },
+    'spec.predictor.nodeSelector': { label: 'Node selector (JSON object)', widget: 'json' },
+    'spec.predictor.tolerations': { label: 'Tolerations (JSON array)', widget: 'json' },
+  },
+}
+
+const llmWorkloadFields = [
+  'spec.replicas',
+  'spec.prefill.replicas',
+  'spec.parallelism.tensor',
+  'spec.parallelism.pipeline',
+  'spec.parallelism.data',
+  'spec.scaling.minReplicas',
+  'spec.scaling.maxReplicas',
+]
+
+const llmFields: Record<string, FieldOverlay> = {
+  'spec.baseRefs': {
+    label: 'Base configurations',
+    help: 'LLMInferenceServiceConfig objects merged into this service (for example a vLLM template).',
+  },
+  'spec.baseRefs[].name': {
+    label: 'Configuration',
+    widget: 'reference',
+    reference: 'llmInferenceServiceConfigs',
+  },
+  'spec.model.uri': {
+    label: 'Model URI',
+    placeholder: 'hf://meta-llama/Llama-3.1-8B-Instruct',
+    help: 'Required. Location of the model weights.',
+  },
+  'spec.model.name': {
+    label: 'Served model name',
+    help: 'Name exposed by the OpenAI-compatible endpoint. Defaults to the service name.',
+  },
+  'spec.storageInitializer.enabled': { label: 'Run storage initializer' },
+  'spec.replicas': { label: 'Replicas' },
+  'spec.prefill.replicas': {
+    label: 'Prefill replicas',
+    help: 'Replicas for the prefill workload when prefill/decode disaggregation is used.',
+  },
+  'spec.parallelism.tensor': { label: 'Tensor parallelism' },
+  'spec.parallelism.pipeline': { label: 'Pipeline parallelism' },
+  'spec.parallelism.data': { label: 'Data parallelism' },
+  'spec.scaling.minReplicas': { label: 'Minimum replicas' },
+  'spec.scaling.maxReplicas': { label: 'Maximum replicas' },
+  'spec.router.gateway.refs': {
+    label: 'Gateways',
+    help: 'Gateways the router attaches routes to.',
+  },
+  'spec.router.gateway.refs[].name': {
+    label: 'Gateway',
+    widget: 'reference',
+    reference: 'gateways',
+  },
+  'spec.router.gateway.refs[].namespace': { label: 'Gateway namespace' },
+  'spec.router.route.http.refs': {
+    label: 'HTTPRoutes',
+    help: 'Existing HTTPRoutes the service should use instead of creating one.',
+  },
+  'spec.router.route.http.refs[].name': {
+    label: 'HTTPRoute',
+    widget: 'reference',
+    reference: 'httpRoutes',
+  },
+  'spec.router.scheduler.pool.ref.name': {
+    label: 'InferencePool',
+    widget: 'reference',
+    reference: 'inferencePools',
+    help: 'Use an existing InferencePool for the scheduler.',
+  },
+  'spec.router.scheduler.config.ref.name': {
+    label: 'Scheduler ConfigMap',
+    widget: 'reference',
+    reference: 'configMaps',
+    help: 'ConfigMap holding the endpoint picker configuration.',
+  },
+  'spec.router.scheduler.replicas': { label: 'Scheduler replicas' },
+  'spec.template': { label: 'Pod template (JSON object)', widget: 'json' },
+  'spec.worker': { label: 'Worker pods (JSON object)', widget: 'json' },
+  'spec.router.route.http.spec': { label: 'HTTPRoute spec (JSON object)', widget: 'json' },
+  'spec.router.scheduler.pool.spec': { label: 'InferencePool spec (JSON object)', widget: 'json' },
+}
+
+const llmInferenceService: Overlay = {
+  kind: 'LLMInferenceService',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'config',
+      title: 'Configuration',
+      description: 'Base configurations merged into this service.',
+      fields: ['spec.baseRefs'],
+    },
+    {
+      id: 'model',
+      title: 'Model',
+      fields: ['spec.model.uri', 'spec.model.name', 'spec.storageInitializer.enabled'],
+    },
+    {
+      id: 'workload',
+      title: 'Workload',
+      description: 'Replicas and parallelism.',
+      fields: llmWorkloadFields,
+    },
+    {
+      id: 'routing',
+      title: 'Routing',
+      description: 'Gateways, routes and the inference scheduler.',
+      fields: [
+        'spec.router.gateway.refs',
+        'spec.router.route.http.refs',
+        'spec.router.scheduler.pool.ref.name',
+        'spec.router.scheduler.config.ref.name',
+        'spec.router.scheduler.replicas',
+      ],
+    },
+    {
+      id: 'advanced',
+      title: 'Advanced',
+      advanced: true,
+      fields: [
+        'spec.template',
+        'spec.worker',
+        'spec.router.route.http.spec',
+        'spec.router.scheduler.pool.spec',
+      ],
+    },
+  ],
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'config', title: 'Configuration', sections: ['config'] },
+    { id: 'model', title: 'Model', sections: ['model'] },
+    { id: 'workload', title: 'Workload', sections: ['workload'] },
+    { id: 'routing', title: 'Routing', sections: ['routing'] },
+    { id: 'advanced', title: 'Advanced', sections: ['advanced'] },
+  ],
+  fields: llmFields,
+}
+
+const inferenceGraph: Overlay = {
+  kind: 'InferenceGraph',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'graph',
+      title: 'Graph',
+      description:
+        'Nodes of the graph, keyed by node name. See the schema help in the YAML tab for a full example.',
+      fields: [
+        'spec.nodes',
+        'spec.minReplicas',
+        'spec.maxReplicas',
+        'spec.serviceAccountName',
+        'spec.timeout',
+      ],
+    },
+  ],
+  fields: {
+    'spec.nodes': {
+      label: 'Nodes (JSON object)',
+      widget: 'json',
+      help: 'Map of node name to router definition, for example {"root":{"routerType":"Sequence","steps":[{"serviceName":"my-isvc"}]}}.',
+      placeholder:
+        '{\n  "root": {\n    "routerType": "Sequence",\n    "steps": [{ "serviceName": "my-isvc" }]\n  }\n}',
+    },
+    'spec.minReplicas': { label: 'Minimum replicas' },
+    'spec.maxReplicas': { label: 'Maximum replicas' },
+    'spec.serviceAccountName': {
+      label: 'Service account',
+      widget: 'reference',
+      reference: 'serviceAccounts',
+    },
+    'spec.timeout': { label: 'Timeout (seconds)' },
+  },
+}
+
+const trainedModel: Overlay = {
+  kind: 'TrainedModel',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'model',
+      title: 'Trained model',
+      fields: [
+        'spec.inferenceService',
+        'spec.model.framework',
+        'spec.model.memory',
+        'spec.model.storageUri',
+      ],
+    },
+  ],
+  fields: {
+    'spec.inferenceService': {
+      label: 'InferenceService',
+      widget: 'reference',
+      reference: 'inferenceServices',
+      help: 'The InferenceService this model metadata belongs to.',
+    },
+    'spec.model.framework': {
+      label: 'Framework',
+      placeholder: 'sklearn, tensorflow, pytorch, xgboost, ...',
+    },
+    'spec.model.memory': { label: 'Memory', placeholder: '1Gi' },
+    'spec.model.storageUri': { label: 'Storage URI', placeholder: 's3://bucket/model' },
+  },
+}
+
+const runtimeFields: Record<string, FieldOverlay> = {
+  'spec.supportedModelFormats': {
+    label: 'Supported model formats',
+    help: 'Model formats this runtime can serve. Used to suggest model formats in InferenceService forms.',
+  },
+  'spec.supportedModelFormats[].name': { label: 'Format name', placeholder: 'sklearn' },
+  'spec.supportedModelFormats[].version': { label: 'Format version' },
+  'spec.supportedModelFormats[].autoSelect': { label: 'Auto select' },
+  'spec.supportedModelFormats[].priority': { label: 'Priority' },
+  'spec.containers': {
+    label: 'Containers',
+    help: 'At least one container is required. The main one is usually named kserve-container.',
+  },
+  'spec.containers[].name': { label: 'Container name', placeholder: 'kserve-container' },
+  'spec.containers[].image': { label: 'Image', placeholder: 'kserve/sklearnserver:v0.21.0' },
+  'spec.containers[].args': { label: 'Arguments' },
+  'spec.containers[].command': { label: 'Command' },
+  'spec.containers[].resources': { label: 'Resources (JSON object)', widget: 'json' },
+  'spec.disabled': { label: 'Disabled' },
+  'spec.multiModel': { label: 'Multi-model' },
+  'spec.protocolVersions': { label: 'Protocol versions', placeholder: 'v1, v2, grpc-v2' },
+  'spec.replicas': { label: 'Replicas' },
+}
+
+const servingRuntimeSections = (namespaced: boolean): SectionOverlay[] => [
+  basicSection(namespaced),
+  {
+    id: 'runtime',
+    title: 'Runtime',
+    fields: [
+      'spec.supportedModelFormats',
+      'spec.containers',
+      'spec.disabled',
+      'spec.multiModel',
+      'spec.protocolVersions',
+      'spec.replicas',
+    ],
+  },
+]
+
+const servingRuntime: Overlay = {
+  kind: 'ServingRuntime',
+  hideUnlisted: true,
+  sections: servingRuntimeSections(true),
+  fields: runtimeFields,
+}
+
+const clusterServingRuntime: Overlay = {
+  kind: 'ClusterServingRuntime',
+  hideUnlisted: true,
+  sections: servingRuntimeSections(false),
+  fields: runtimeFields,
+}
+
+const clusterStorageContainer: Overlay = {
+  kind: 'ClusterStorageContainer',
+  hideUnlisted: true,
+  sections: [
+    basicSection(false),
+    {
+      id: 'storage',
+      title: 'Storage container',
+      fields: [
+        'spec.supportedUriFormats',
+        'spec.workloadType',
+        'spec.supportsMultiModelDownload',
+        'spec.container',
+      ],
+    },
+  ],
+  fields: {
+    'spec.supportedUriFormats': {
+      label: 'Supported URI formats',
+      help: 'URI prefixes or regular expressions this storage initializer handles, for example s3://.',
+    },
+    'spec.supportedUriFormats[].prefix': { label: 'Prefix', placeholder: 's3://' },
+    'spec.supportedUriFormats[].regex': { label: 'Regular expression' },
+    'spec.workloadType': { label: 'Workload type' },
+    'spec.supportsMultiModelDownload': { label: 'Supports multi-model download' },
+    'spec.container': { label: 'Container' },
+    'spec.container.name': { label: 'Container name', placeholder: 'storage-initializer' },
+    'spec.container.image': { label: 'Image', placeholder: 'kserve/storage-initializer:v0.21.0' },
+    'spec.container.args': { label: 'Arguments' },
+    'spec.container.command': { label: 'Command' },
+  },
+}
+
+const llmInferenceServiceConfig: Overlay = {
+  kind: 'LLMInferenceServiceConfig',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    { id: 'config', title: 'Configuration', fields: ['spec.baseRefs'] },
+    {
+      id: 'model',
+      title: 'Model',
+      fields: ['spec.model.uri', 'spec.model.name', 'spec.storageInitializer.enabled'],
+    },
+    { id: 'workload', title: 'Workload', fields: llmWorkloadFields },
+    {
+      id: 'advanced',
+      title: 'Advanced',
+      advanced: true,
+      fields: ['spec.template', 'spec.worker'],
+    },
+  ],
+  fields: llmFields,
+}
+
+const localModelSections = (namespaced: boolean): SectionOverlay[] => [
+  basicSection(namespaced),
+  {
+    id: 'model',
+    title: 'Local model cache',
+    fields: [
+      'spec.sourceModelUri',
+      'spec.modelSize',
+      'spec.nodeGroups',
+      'spec.serviceAccountName',
+      'spec.storage',
+    ],
+  },
+]
+
+const localModelFields: Record<string, FieldOverlay> = {
+  'spec.sourceModelUri': { label: 'Source model URI', placeholder: 's3://bucket/model' },
+  'spec.modelSize': {
+    label: 'Model size',
+    placeholder: '10Gi',
+    help: 'Estimated size of the model, for example 10Gi.',
+  },
+  'spec.nodeGroups': {
+    label: 'Node groups',
+    help: 'Names of the nodes or node groups that cache the model.',
+  },
+  'spec.serviceAccountName': {
+    label: 'Service account',
+    widget: 'reference',
+    reference: 'serviceAccounts',
+  },
+  'spec.storage': { label: 'Storage (JSON object)', widget: 'json' },
+}
+
+const localModelCache: Overlay = {
+  kind: 'LocalModelCache',
+  hideUnlisted: true,
+  sections: localModelSections(false),
+  fields: localModelFields,
+}
+
+const localModelNamespaceCache: Overlay = {
+  kind: 'LocalModelNamespaceCache',
+  hideUnlisted: true,
+  sections: localModelSections(true),
+  fields: localModelFields,
+}
+
+const localModelNodeGroup: Overlay = {
+  kind: 'LocalModelNodeGroup',
+  hideUnlisted: true,
+  sections: [
+    basicSection(false),
+    {
+      id: 'storage',
+      title: 'Storage',
+      fields: ['spec.storageLimit', 'spec.persistentVolumeClaimSpec', 'spec.persistentVolumeSpec'],
+    },
+  ],
+  fields: {
+    'spec.storageLimit': { label: 'Storage limit', placeholder: '100Gi' },
+    'spec.persistentVolumeClaimSpec': {
+      label: 'PersistentVolumeClaim spec (JSON object)',
+      widget: 'json',
+    },
+    'spec.persistentVolumeSpec': { label: 'PersistentVolume spec (JSON object)', widget: 'json' },
+  },
+}
+
+const localModelNode: Overlay = {
+  kind: 'LocalModelNode',
+  hideUnlisted: true,
+  sections: [
+    basicSection(false),
+    { id: 'models', title: 'Local models', fields: ['spec.localModels'] },
+  ],
+  fields: {
+    'spec.localModels': {
+      label: 'Local models (JSON object)',
+      widget: 'json',
+      help: 'Map of model name to local model information managed by the model cache controller.',
+    },
+  },
+}
+
+export const overlays: Record<string, Overlay> = {
+  InferenceService: inferenceService,
+  LLMInferenceService: llmInferenceService,
+  InferenceGraph: inferenceGraph,
+  TrainedModel: trainedModel,
+  ServingRuntime: servingRuntime,
+  ClusterServingRuntime: clusterServingRuntime,
+  ClusterStorageContainer: clusterStorageContainer,
+  LLMInferenceServiceConfig: llmInferenceServiceConfig,
+  LocalModelCache: localModelCache,
+  LocalModelNamespaceCache: localModelNamespaceCache,
+  LocalModelNodeGroup: localModelNodeGroup,
+  LocalModelNode: localModelNode,
+}
+
+export function overlayFor(kind: string | undefined): Overlay | undefined {
+  return kind ? overlays[kind] : undefined
+}
+
+/**
+ * Fallback overlay for a kind without a curated overlay: one section with
+ * every scalar top-level spec field, objects and arrays as JSON editors.
+ */
+export function defaultOverlay(schema: JsonObject, kind: string): Overlay {
+  const specSchema = schemaProperties(schema).spec
+  const fields = Object.keys(schemaProperties(specSchema)).map((name) => `spec.${name}`)
+  return {
+    kind,
+    sections: [{ id: 'spec', title: 'Spec', fields }],
+    fields: {},
+  }
+}

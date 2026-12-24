@@ -1,0 +1,12 @@
+{
+  "name": "kserve-ui-repo-tools",
+  "private": true,
+  "description": "Repository-level tooling for KServe UI (commit message linting).",
+  "scripts": {
+    "commitlint": "commitlint --from HEAD~1 --to HEAD --verbose"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3"
+  }
+}

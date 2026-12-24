@@ -1,0 +1,77 @@
+name: Bug report
+description: Report something that does not work as expected
+labels: [kind/bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve KServe UI. Please do not report security
+        vulnerabilities here; use the Security tab instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the resource YAML (remove secrets) and what you clicked or ran.
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: ui-version
+    attributes:
+      label: KServe UI version
+      placeholder: "0.21.0"
+    validations:
+      required: true
+  - type: input
+    id: kserve-version
+    attributes:
+      label: KServe version
+      placeholder: "0.21.0"
+    validations:
+      required: true
+  - type: input
+    id: k8s-version
+    attributes:
+      label: Kubernetes version
+      placeholder: "1.34"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment-mode
+    attributes:
+      label: KServe deployment mode
+      options:
+        - RawDeployment
+        - Serverless (Knative)
+        - LLMInferenceService
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: "Firefox 140, Chrome 140, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, console output or screenshots
+      render: shell

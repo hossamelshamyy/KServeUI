@@ -1,0 +1,80 @@
+/* Copyright 2026 The KServe UI Authors
+   SPDX-License-Identifier: MIT */
+
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --color-background: var(--ks-background);
+  --color-foreground: var(--ks-foreground);
+  --color-card: var(--ks-card);
+  --color-muted-foreground: var(--ks-muted-foreground);
+  --color-border: var(--ks-border);
+  --color-border-strong: var(--ks-border-strong);
+
+  --color-primary: var(--ks-primary);
+  --color-primary-lightest: var(--ks-primary-lightest);
+  --color-primary-lighter: var(--ks-primary-lighter);
+  --color-primary-light: var(--ks-primary-light);
+  --color-primary-dark: var(--ks-primary-dark);
+  --color-primary-darker: var(--ks-primary-darker);
+  --color-primary-darkest: var(--ks-primary-darkest);
+
+  --color-neutral-light: var(--ks-neutral-light);
+  --color-neutral-mid: var(--ks-neutral-mid);
+  --color-neutral-dark: var(--ks-neutral-dark);
+
+  --color-accent: var(--ks-accent);
+  --color-success: var(--ks-success);
+  --color-warning: var(--ks-warning);
+  --color-danger: var(--ks-danger);
+
+  --color-code-bg: var(--ks-code-bg);
+  --color-code-text: var(--ks-code-text);
+  --color-code-key: var(--ks-code-key);
+  --color-code-string: var(--ks-code-string);
+  --color-code-number: var(--ks-code-number);
+  --color-code-keyword: var(--ks-code-keyword);
+  --color-code-function: var(--ks-code-function);
+  --color-code-type: var(--ks-code-type);
+  --color-code-comment: var(--ks-code-comment);
+  --color-code-variable: var(--ks-code-variable);
+
+  --color-required-bg: var(--ks-required-bg);
+  --color-required-border: var(--ks-required-border);
+  --color-required-text: var(--ks-required-text);
+
+  --font-sans: var(--ks-font-sans);
+  --font-mono: var(--ks-font-mono);
+
+  --radius-card: var(--ks-radius-card);
+  --radius-control: var(--ks-radius-control);
+  --radius-badge: var(--ks-radius-badge);
+
+  --shadow-card: var(--ks-shadow-card);
+  --shadow-card-hover: var(--ks-shadow-card-hover);
+
+  --container-content: var(--ks-content-width);
+}
+
+@layer base {
+  html {
+    font-family: var(--ks-font-sans);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--ks-background);
+    color: var(--ks-foreground);
+    font-family: var(--ks-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--ks-font-mono);
+  }
+}

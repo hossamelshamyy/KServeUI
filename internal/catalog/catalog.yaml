@@ -1,0 +1,144 @@
+# Curated presentation catalog for KServe UI.
+#
+# KServe custom resources come from schemas/kserve/<version>/index.json, which
+# is generated from the KServe source. This file only decides which sidebar
+# section a kind appears in and which related resources the UI surfaces.
+#
+# `version` on related resources is a hint used when the cluster does not
+# advertise a preferred version; discovery always wins at runtime.
+
+sections:
+  - id: model-serving
+    title: Model serving
+  - id: runtimes
+    title: Runtimes and configuration
+  - id: storage
+    title: Storage
+  - id: model-cache
+    title: Local model cache
+  - id: networking
+    title: Networking
+  - id: autoscaling
+    title: Autoscaling
+  - id: workloads
+    title: Workloads
+  - id: cluster
+    title: Cluster
+  - id: other
+    title: Other
+
+kserveKinds:
+  InferenceService: model-serving
+  LLMInferenceService: model-serving
+  InferenceGraph: model-serving
+  TrainedModel: model-serving
+  ServingRuntime: runtimes
+  ClusterServingRuntime: runtimes
+  LLMInferenceServiceConfig: runtimes
+  ClusterStorageContainer: storage
+  LocalModelCache: model-cache
+  LocalModelNamespaceCache: model-cache
+  LocalModelNodeGroup: model-cache
+  LocalModelNode: model-cache
+
+related:
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: gatewayclasses
+    kind: GatewayClass
+    section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: gateways
+    kind: Gateway
+    section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: httproutes
+    kind: HTTPRoute
+    section: networking
+  - group: inference.networking.k8s.io
+    version: v1
+    resource: inferencepools
+    kind: InferencePool
+    section: networking
+  - group: inference.networking.k8s.io
+    version: v1
+    resource: inferencemodels
+    kind: InferenceModel
+    section: networking
+  - group: inference.networking.k8s.io
+    version: v1
+    resource: inferenceobjectives
+    kind: InferenceObjective
+    section: networking
+  - group: inference.networking.x-k8s.io
+    version: v1alpha2
+    resource: inferencepools
+    kind: InferencePool
+    section: networking
+  - group: inference.networking.x-k8s.io
+    version: v1alpha2
+    resource: inferencemodels
+    kind: InferenceModel
+    section: networking
+  - group: inference.networking.x-k8s.io
+    version: v1alpha2
+    resource: inferenceobjectives
+    kind: InferenceObjective
+    section: networking
+  - group: networking.k8s.io
+    version: v1
+    resource: ingresses
+    kind: Ingress
+    section: networking
+  - group: networking.istio.io
+    version: v1
+    resource: virtualservices
+    kind: VirtualService
+    section: networking
+  - group: core
+    version: v1
+    resource: services
+    kind: Service
+    section: networking
+  - group: autoscaling
+    version: v2
+    resource: horizontalpodautoscalers
+    kind: HorizontalPodAutoscaler
+    section: autoscaling
+  - group: keda.sh
+    version: v1alpha1
+    resource: scaledobjects
+    kind: ScaledObject
+    section: autoscaling
+  - group: apps
+    version: v1
+    resource: deployments
+    kind: Deployment
+    section: workloads
+  - group: leaderworkerset.x-k8s.io
+    version: v1
+    resource: leaderworkersets
+    kind: LeaderWorkerSet
+    section: workloads
+  - group: serving.knative.dev
+    version: v1
+    resource: services
+    kind: Service
+    section: workloads
+  - group: core
+    version: v1
+    resource: pods
+    kind: Pod
+    section: workloads
+  - group: core
+    version: v1
+    resource: nodes
+    kind: Node
+    section: cluster
+  - group: core
+    version: v1
+    resource: namespaces
+    kind: Namespace
+    section: cluster

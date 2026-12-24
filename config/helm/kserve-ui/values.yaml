@@ -1,0 +1,66 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/kserve-ui/kserve-ui
+  tag: ""
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # The UI acts as the logged-in user and needs no RBAC permissions of its own.
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: kserve-ui.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+config:
+  # Prometheus base URL for the metrics charts, for example
+  # http://prometheus.monitoring.svc:9090. Charts stay hidden when empty.
+  prometheusURL: ""
+  # Optional address the playground connects to instead of the host in the
+  # service status URL (the original Host header is kept).
+  playgroundTarget: ""
+  kserveNamespace: kserve
+  basePath: /
+
+webDir: /app/web/dist
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,13 @@
+{
+  "name": "kserve-ui-e2e",
+  "private": true,
+  "version": "0.21.0",
+  "type": "module",
+  "description": "End-to-end tests for KServe UI (Playwright).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

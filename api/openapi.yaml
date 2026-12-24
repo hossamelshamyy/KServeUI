@@ -1,0 +1,1413 @@
+openapi: 3.0.3
+info:
+  title: KServe UI API
+  version: 0.21.0
+  description: |
+    HTTP API of the KServe UI backend.
+
+    Most endpoints proxy the Kubernetes API server using the logged-in user's
+    token. Send the token as `Authorization: Bearer <token>` on every call
+    except `GET /healthz` and `GET /api/v1/config`. Errors from the API server
+    are passed through as Kubernetes `Status` objects with their original HTTP
+    status code and message.
+servers:
+  - url: /
+paths:
+  /healthz:
+    get:
+      summary: Liveness and readiness probe
+      responses:
+        '200':
+          description: The server is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/config:
+    get:
+      summary: Public configuration of the UI
+      description: Available without a token. Used by the login page.
+      responses:
+        '200':
+          description: Configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+  /api/v1/catalog:
+    get:
+      summary: Resource catalog for navigation
+      description: |
+        KServe resource kinds and versions generated from the pinned KServe
+        source, plus related resources, grouped into sidebar sections. This
+        data ships with the binary and needs no token.
+      responses:
+        '200':
+          description: Catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Catalog'
+  /api/v1/schemas/{group}/{version}/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Kind name, for example `InferenceService`.
+    get:
+      summary: Embedded OpenAPI schema for one KServe resource version
+      responses:
+        '200':
+          description: Generated resource schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schema'
+        '404':
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/discovery:
+    get:
+      summary: Catalog resources available in this cluster
+      description: Reports which catalog resources exist and which version the API server prefers.
+      responses:
+        '200':
+          description: Available resources
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discovery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/cluster/checks:
+    get:
+      summary: Health checks for KServe and its dependencies
+      responses:
+        '200':
+          description: Check results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterChecks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - $ref: '#/components/parameters/resource'
+      - $ref: '#/components/parameters/namespacePath'
+      - $ref: '#/components/parameters/name'
+    get:
+      summary: Resources KServe created for a namespaced object
+      description: |
+        For InferenceService and InferenceGraph objects, resources are found
+        by the labels KServe puts on them. For other kinds, owner references
+        and the pod selectors of collected workloads are used. Kinds that are
+        missing or not listable by the user are skipped.
+      responses:
+        '200':
+          description: Owned resources
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnedResources'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/auth/verify:
+    post:
+      summary: Verify a token and return identity and permission rules
+      description: |
+        Calls `SelfSubjectReview` to validate the token and learn the user's
+        identity, and `SelfSubjectRulesReview` to list what the user may do.
+      parameters:
+        - name: namespace
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Namespace for the rules review. Defaults to `default`. The review includes namespace rules for that namespace and all cluster-scoped rules.
+      responses:
+        '200':
+          description: The token is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthVerifyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/version:
+    get:
+      summary: Versions of the UI, KServe and Kubernetes
+      responses:
+        '200':
+          description: Version information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/references/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Reference id from the registry, for example `modelFormats`.
+    get:
+      summary: Options for a dynamic reference field
+      parameters:
+        - $ref: '#/components/parameters/namespaceQuery'
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Case-insensitive substring to filter options by label, value or detail.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 500
+            maximum: 2000
+          description: Maximum number of options to return. When more match, `truncated` is true.
+      responses:
+        '200':
+          description: Options and any sources the user may not list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/cluster/capacity:
+    get:
+      summary: Accelerator capacity of the cluster
+      responses:
+        '200':
+          description: Extended resources per node, aggregated by resource name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capacity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/cluster/allocations:
+    get:
+      summary: Cluster capacity and requested resources of pods and models
+      description: |
+        Allocatable CPU, memory and accelerator capacity per node and in
+        total, and the resources requested by non-finished pods in total, per
+        namespace and per KServe model (InferenceService and
+        LLMInferenceService pods, attributed by the labels KServe puts on
+        them). Also includes ResourceQuotas with hard limits and used amounts.
+        Allocated means requested resources, which is what the scheduler
+        reserves; live usage is not required.
+      responses:
+        '200':
+          description: Allocations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Allocations'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/namespaces/{namespace}/quotas:
+    parameters:
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: ResourceQuotas and LimitRanges of a namespace
+      responses:
+        '200':
+          description: Quotas and limit ranges
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quotas'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/validate:
+    post:
+      summary: Validate a resource with a server-side dry-run
+      description: |
+        Sends the object to the API server as a dry-run create (method POST) or
+        replace (method PUT) with strict field validation and returns the
+        server-applied object, or the validation errors. Nothing is persisted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateRequest'
+      responses:
+        '200':
+          description: Validation result (valid or invalid)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/playground/infer:
+    post:
+      summary: Send a test inference request to a deployed service
+      description: |
+        The destination is derived from the selected resource's status URL
+        (status.url or the first status.addresses entry), optionally connected
+        through KSERVE_UI_PLAYGROUND_TARGET with the original Host header.
+        Only http and https are allowed, redirects are not followed, headers are
+        restricted to Authorization, Content-Type and x-* names, bodies are
+        capped (1 MiB request, 10 MiB response) and requests time out after 60 s.
+        The response has status 200 whenever the service answered, even with a
+        4xx or 5xx status from the service.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundRequest'
+      responses:
+        '200':
+          description: The service response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaygroundResponse'
+        '400':
+          $ref: '#/components/responses/KubernetesError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/metrics/status:
+    get:
+      summary: Whether Prometheus is configured for the UI
+      responses:
+        '200':
+          description: Metrics status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/metrics/query:
+    get:
+      summary: Run an instant PromQL query through the Prometheus proxy
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: time
+          in: query
+          schema:
+            type: string
+        - name: timeout
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prometheus API response (JSON)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/KubernetesError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/metrics/query_range:
+    get:
+      summary: Run a range PromQL query through the Prometheus proxy
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: start
+          in: query
+          schema:
+            type: string
+        - name: end
+          in: query
+          schema:
+            type: string
+        - name: step
+          in: query
+          schema:
+            type: string
+        - name: timeout
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prometheus API response (JSON)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/KubernetesError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/resources/{group}/{version}/{resource}:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - $ref: '#/components/parameters/resource'
+    get:
+      summary: List resources in all namespaces or one namespace
+      parameters:
+        - name: namespace
+          in: query
+          schema:
+            type: string
+          description: Limit the list to one namespace. Empty lists every namespace.
+        - $ref: '#/components/parameters/labelSelector'
+        - $ref: '#/components/parameters/fieldSelector'
+      responses:
+        '200':
+          description: A Kubernetes list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+    post:
+      summary: Create a resource
+      description: |
+        The body is a JSON resource. Field validation defaults to `Strict`, so
+        unknown fields are rejected. Use `dryRun=All` to validate and preview
+        without persisting anything.
+      parameters:
+        - name: namespace
+          in: query
+          schema:
+            type: string
+          description: Namespace for the resource. Defaults to the namespace in the body.
+        - $ref: '#/components/parameters/dryRun'
+        - $ref: '#/components/parameters/fieldValidation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resource'
+      responses:
+        '201':
+          description: The created resource (or the dry-run result)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - $ref: '#/components/parameters/resource'
+      - $ref: '#/components/parameters/namespacePath'
+      - $ref: '#/components/parameters/name'
+    get:
+      summary: Read one resource
+      responses:
+        '200':
+          description: The resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+    put:
+      summary: Replace a resource
+      description: The body must carry the same metadata.name and metadata.namespace as the path.
+      parameters:
+        - $ref: '#/components/parameters/dryRun'
+        - $ref: '#/components/parameters/fieldValidation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resource'
+      responses:
+        '200':
+          description: The updated resource (or the dry-run result)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+    patch:
+      summary: Patch a resource
+      description: |
+        The `Content-Type` of the request selects the patch type:
+        `application/merge-patch+json`,
+        `application/strategic-merge-patch+json`,
+        `application/json-patch+json` or `application/apply-patch+yaml`.
+      parameters:
+        - $ref: '#/components/parameters/dryRun'
+        - $ref: '#/components/parameters/fieldValidation'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/Patch'
+          application/strategic-merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/Patch'
+          application/json-patch+json:
+            schema:
+              $ref: '#/components/schemas/JSONPatch'
+          application/apply-patch+yaml:
+            schema:
+              $ref: '#/components/schemas/Patch'
+      responses:
+        '200':
+          description: The patched resource (or the dry-run result)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+    delete:
+      summary: Delete a resource
+      parameters:
+        - $ref: '#/components/parameters/dryRun'
+        - name: propagationPolicy
+          in: query
+          schema:
+            type: string
+            enum: [Background, Foreground, Orphan]
+          description: Deletion propagation policy. Defaults to the resource's policy.
+      responses:
+        '200':
+          description: Deletion accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/watch:
+    get:
+      summary: Watch resources as Server-Sent Events
+      description: |
+        Opens a Kubernetes watch and streams each event as Server-Sent Events:
+
+        ```
+        event: ADDED | MODIFIED | DELETED | BOOKMARK | ERROR
+        data: <the Kubernetes object as JSON>
+        ```
+
+        The stream ends after `timeoutSeconds` (default 300, maximum 3600) and
+        the client reconnects. With `follow`-style EventSource clients, send
+        the token as the `Authorization` header.
+      parameters:
+        - name: group
+          in: query
+          required: true
+          schema:
+            type: string
+          description: API group, or `core` for the core API group
+        - name: version
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: resource
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Lowercase plural resource name
+        - name: namespace
+          in: query
+          schema:
+            type: string
+          description: Watch one namespace. Empty watches every namespace.
+        - $ref: '#/components/parameters/labelSelector'
+        - $ref: '#/components/parameters/fieldSelector'
+        - name: timeoutSeconds
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3600
+            default: 300
+        - name: resourceVersion
+          in: query
+          schema:
+            type: string
+          description: Start watching after this resource version.
+      responses:
+        '200':
+          description: Server-Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/namespaces/{namespace}/pods/{name}/logs:
+    parameters:
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/name'
+    get:
+      summary: Stream the logs of a pod container
+      parameters:
+        - name: container
+          in: query
+          schema:
+            type: string
+          description: Container name. Required when the pod has several containers.
+        - name: follow
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Keep the stream open and flush logs as they arrive.
+        - name: timestamps
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: tailLines
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: sinceSeconds
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Log text
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/namespaces/{namespace}/events:
+    parameters:
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: List events in a namespace
+      parameters:
+        - name: involvedObjectName
+          in: query
+          schema:
+            type: string
+        - name: involvedObjectKind
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/fieldSelector'
+        - $ref: '#/components/parameters/labelSelector'
+      responses:
+        '200':
+          description: A Kubernetes EventList
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+components:
+  parameters:
+    group:
+      name: group
+      in: path
+      required: true
+      schema:
+        type: string
+      description: API group, for example `serving.kserve.io`. Use `core` for the core API group.
+    version:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
+      description: API version, for example `v1beta1`.
+    resource:
+      name: resource
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Lowercase plural resource name, for example `inferenceservices`.
+    namespacePath:
+      name: namespace
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Namespace of the resource, or `-` for cluster-scoped resources.
+    name:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Name of the resource.
+    namespaceQuery:
+      name: namespace
+      in: query
+      schema:
+        type: string
+      description: Namespace for resolving namespace-scoped sources.
+    labelSelector:
+      name: labelSelector
+      in: query
+      schema:
+        type: string
+      description: Kubernetes label selector.
+    fieldSelector:
+      name: fieldSelector
+      in: query
+      schema:
+        type: string
+      description: Kubernetes field selector.
+    dryRun:
+      name: dryRun
+      in: query
+      schema:
+        type: string
+        enum: [All]
+      description: |
+        Set to `All` to validate and preview the request without persisting
+        anything. Defaults (such as generated fields) come back in the response.
+    fieldValidation:
+      name: fieldValidation
+      in: query
+      schema:
+        type: string
+        enum: [Ignore, Warn, Strict]
+        default: Strict
+      description: How the API server handles unknown or duplicate fields. Defaults to `Strict`.
+  responses:
+    Unauthorized:
+      description: Missing, empty or invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Status'
+    KubernetesError:
+      description: |
+        An error from the Kubernetes API server (or from the backend while
+        talking to it). The body is a Kubernetes `Status` object with the
+        original status code and message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Status'
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    Config:
+      type: object
+      required: [uiVersion, kserveVersion, prometheusConfigured, playgroundTargetConfigured]
+      properties:
+        uiVersion:
+          type: string
+          example: 0.21.0
+        kserveVersion:
+          type: string
+          example: v0.21.0
+        prometheusConfigured:
+          type: boolean
+        playgroundTargetConfigured:
+          type: boolean
+    AuthVerifyResponse:
+      type: object
+      required: [user, resourceRules, nonResourceRules]
+      properties:
+        user:
+          type: object
+          required: [username, uid, groups]
+          properties:
+            username:
+              type: string
+            uid:
+              type: string
+            groups:
+              type: array
+              items:
+                type: string
+        resourceRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceRule'
+        nonResourceRules:
+          type: array
+          items:
+            $ref: '#/components/schemas/NonResourceRule'
+    ResourceRule:
+      type: object
+      properties:
+        verbs:
+          type: array
+          items:
+            type: string
+        apiGroups:
+          type: array
+          items:
+            type: string
+        resources:
+          type: array
+          items:
+            type: string
+        resourceNames:
+          type: array
+          items:
+            type: string
+    NonResourceRule:
+      type: object
+      properties:
+        verbs:
+          type: array
+          items:
+            type: string
+        nonResourceURLs:
+          type: array
+          items:
+            type: string
+    Version:
+      type: object
+      required: [uiVersion, kserveVersion, kubernetesVersion]
+      properties:
+        uiVersion:
+          type: string
+        kserveVersion:
+          type: string
+        kubernetesVersion:
+          type: string
+        clusterKserveVersion:
+          type: string
+          description: Version detected from the KServe controller Deployment, when readable.
+        deploymentMode:
+          type: string
+          description: deploy.defaultDeploymentMode from the KServe configuration ConfigMap, when readable.
+    ClusterChecks:
+      type: object
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          items:
+            type: object
+            required: [id, title, status, message]
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              status:
+                type: string
+                enum: [ok, warning, error, info]
+              message:
+                type: string
+    OwnedResources:
+      type: object
+      required: [items, namespace]
+      properties:
+        namespace:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required: [group, version, resource, kind, namespace, name, object]
+            properties:
+              group:
+                type: string
+              version:
+                type: string
+              resource:
+                type: string
+              kind:
+                type: string
+              namespace:
+                type: string
+              name:
+                type: string
+              object:
+                $ref: '#/components/schemas/Resource'
+    Status:
+      type: object
+      required: [status, message, code]
+      properties:
+        apiVersion:
+          type: string
+          example: v1
+        kind:
+          type: string
+          example: Status
+        status:
+          type: string
+          example: Failure
+        message:
+          type: string
+        reason:
+          type: string
+        code:
+          type: integer
+          format: int32
+    ReferenceResult:
+      type: object
+      required: [id, options]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+              detail:
+                type: string
+        truncated:
+          type: boolean
+          description: True when more options matched than the limit allowed.
+        forbidden:
+          type: array
+          items:
+            type: object
+            required: [group, version, resource]
+            properties:
+              group:
+                type: string
+              version:
+                type: string
+              resource:
+                type: string
+              reason:
+                type: string
+    Capacity:
+      type: object
+      required: [resources, dra]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapacityResource'
+        dra:
+          type: object
+          required: [groupVersion, deviceClasses]
+          properties:
+            groupVersion:
+              type: string
+            deviceClasses:
+              type: array
+              items:
+                type: object
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                  driver:
+                    type: string
+    CapacityResource:
+      type: object
+      required: [resource, allocatable, allocated, free, nodes]
+      properties:
+        resource:
+          type: string
+          example: nvidia.com/gpu
+        allocatable:
+          type: integer
+        allocated:
+          type: integer
+        free:
+          type: integer
+        products:
+          type: array
+          items:
+            type: string
+        taints:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapacityTaint'
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [name, allocatable, allocated, free]
+            properties:
+              name:
+                type: string
+              allocatable:
+                type: integer
+              allocated:
+                type: integer
+              free:
+                type: integer
+              product:
+                type: string
+              memory:
+                type: string
+              nodeSelector:
+                type: object
+                additionalProperties:
+                  type: string
+              taints:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CapacityTaint'
+    Allocations:
+      type: object
+      required: [capacity, allocated, namespaces, workloads, quotas]
+      properties:
+        capacity:
+          type: object
+          required: [cpu, memory, nodes]
+          properties:
+            cpu:
+              type: integer
+              description: Millicores
+            memory:
+              type: integer
+              description: Bytes
+            accelerators:
+              type: object
+              additionalProperties:
+                type: integer
+            nodes:
+              type: array
+              items:
+                $ref: '#/components/schemas/NodeAllocation'
+        allocated:
+          $ref: '#/components/schemas/ResourceAmounts'
+        namespaces:
+          type: array
+          items:
+            type: object
+            required: [namespace, allocated]
+            properties:
+              namespace:
+                type: string
+              allocated:
+                $ref: '#/components/schemas/ResourceAmounts'
+        workloads:
+          type: array
+          items:
+            type: object
+            required: [kind, namespace, name, requests, pods, readyPods]
+            properties:
+              kind:
+                type: string
+                enum: [InferenceService, LLMInferenceService]
+              namespace:
+                type: string
+              name:
+                type: string
+              requests:
+                $ref: '#/components/schemas/ResourceAmounts'
+              pods:
+                type: integer
+              readyPods:
+                type: integer
+        quotas:
+          type: array
+          items:
+            type: object
+            required: [namespace, name, hard, used]
+            properties:
+              namespace:
+                type: string
+              name:
+                type: string
+              hard:
+                type: object
+                additionalProperties:
+                  type: string
+              used:
+                type: object
+                additionalProperties:
+                  type: string
+    NodeAllocation:
+      type: object
+      required: [name, cpu, memory]
+      properties:
+        name:
+          type: string
+        cpu:
+          type: integer
+        memory:
+          type: integer
+        accelerators:
+          type: object
+          additionalProperties:
+            type: integer
+    ResourceAmounts:
+      type: object
+      required: [cpu, memory]
+      properties:
+        cpu:
+          type: integer
+          description: Millicores
+        memory:
+          type: integer
+          description: Bytes
+        accelerators:
+          type: object
+          additionalProperties:
+            type: integer
+    CapacityTaint:
+      type: object
+      required: [key, effect]
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+        effect:
+          type: string
+    Quotas:
+      type: object
+      required: [namespace, quotas, limitRanges]
+      properties:
+        namespace:
+          type: string
+        quotas:
+          type: array
+          items:
+            type: object
+            required: [name, hard, used]
+            properties:
+              name:
+                type: string
+              hard:
+                type: object
+                additionalProperties:
+                  type: string
+              used:
+                type: object
+                additionalProperties:
+                  type: string
+        limitRanges:
+          type: array
+          items:
+            type: object
+            required: [name, limits]
+            properties:
+              name:
+                type: string
+              limits:
+                type: array
+                items:
+                  type: object
+                  required: [type]
+                  properties:
+                    type:
+                      type: string
+                    max:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    default:
+                      type: object
+                      additionalProperties:
+                        type: string
+    ValidateRequest:
+      type: object
+      required: [version, resource, object]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        namespace:
+          type: string
+        name:
+          type: string
+        method:
+          type: string
+          enum: [POST, PUT]
+          default: POST
+        object:
+          type: object
+          additionalProperties: true
+    ValidateResult:
+      type: object
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
+        object:
+          $ref: '#/components/schemas/Resource'
+        message:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+    PlaygroundRequest:
+      type: object
+      required: [version, resource, name]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        namespace:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+          description: Absolute path appended to the service URL, for example /v1/models/my-model:predict.
+        method:
+          type: string
+          enum: [POST, GET]
+          default: POST
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Only Authorization, Content-Type and x-* headers are forwarded.
+        body:
+          type: string
+          description: Raw request body (at most 1 MiB).
+    PlaygroundResponse:
+      type: object
+      required: [status, latencyMs, body, truncated]
+      properties:
+        status:
+          type: integer
+        latencyMs:
+          type: integer
+        contentType:
+          type: string
+        body:
+          type: string
+        truncated:
+          type: boolean
+    MetricsStatus:
+      type: object
+      required: [configured]
+      properties:
+        configured:
+          type: boolean
+    ResourceList:
+      type: object
+      required: [apiVersion, kind, metadata, items]
+      properties:
+        apiVersion:
+          type: string
+        kind:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resource'
+    Resource:
+      type: object
+      additionalProperties: true
+      description: A Kubernetes object as returned by the API server.
+    Patch:
+      type: object
+      additionalProperties: true
+      description: A JSON merge, strategic merge or apply patch document.
+    JSONPatch:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+      description: A JSON Patch (RFC 6902) document.
+    EventList:
+      type: object
+      required: [apiVersion, kind, items]
+      properties:
+        apiVersion:
+          type: string
+        kind:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resource'
+    Catalog:
+      type: object
+      required: [kserveVersion, sourceCommit, sections]
+      properties:
+        kserveVersion:
+          type: string
+          example: v0.21.0
+        sourceCommit:
+          type: string
+        sections:
+          type: array
+          items:
+            type: object
+            required: [id, title, resources]
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              resources:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogResource'
+    CatalogResource:
+      type: object
+      required: [group, version, kind, resource, section, kserve]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        kind:
+          type: string
+        resource:
+          type: string
+          description: Lowercase plural resource name.
+        versions:
+          type: array
+          items:
+            type: object
+            properties:
+              version:
+                type: string
+              served:
+                type: boolean
+              storage:
+                type: boolean
+        scope:
+          type: string
+        shortNames:
+          type: array
+          items:
+            type: string
+        section:
+          type: string
+        kserve:
+          type: boolean
+    Schema:
+      type: object
+      additionalProperties: true
+      description: Generated schema file, including the OpenAPI v3 schema and its source manifest.
+    Discovery:
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveredResource'
+    DiscoveredResource:
+      type: object
+      required: [group, version, resource, kind, namespaced]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        kind:
+          type: string
+        namespaced:
+          type: boolean
+        verbs:
+          type: array
+          items:
+            type: string

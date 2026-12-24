@@ -1,0 +1,158 @@
+# Dynamic reference registry for KServe UI forms.
+#
+# Each entry lists where its options come from. Sources are read with the
+# logged-in user's permissions and namespace; a source the user may not list
+# is reported back as forbidden so the form can fall back to free text while
+# keeping the other sources.
+#
+# Paths are field names inside each object (dot notation). `listPath` points to
+# an array of objects (for example spec.supportedModelFormats) and valuePath,
+# labelPath and detailPath are read from each item; without listPath they are
+# read from the object itself.
+
+entries:
+  - id: modelFormats
+    title: Model formats supported by the installed runtimes
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: servingruntimes
+        scope: namespace
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: clusterservingruntimes
+        scope: cluster
+    listPath: spec.supportedModelFormats
+    valuePath: name
+    labelPath: name
+    detailPath: version
+
+  - id: servingRuntimes
+    title: Serving runtimes
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: servingruntimes
+        scope: namespace
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: clusterservingruntimes
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: serviceAccounts
+    title: Service accounts
+    sources:
+      - group: core
+        version: v1
+        resource: serviceaccounts
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: secrets
+    title: Secrets
+    sources:
+      - group: core
+        version: v1
+        resource: secrets
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: configMaps
+    title: ConfigMaps
+    sources:
+      - group: core
+        version: v1
+        resource: configmaps
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: persistentVolumeClaims
+    title: Persistent volume claims
+    sources:
+      - group: core
+        version: v1
+        resource: persistentvolumeclaims
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: inferenceServices
+    title: InferenceServices
+    sources:
+      - group: serving.kserve.io
+        version: v1beta1
+        resource: inferenceservices
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+    detailPath: status.url
+
+  - id: inferenceGraphs
+    title: InferenceGraphs
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: inferencegraphs
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+    detailPath: status.url
+
+  - id: llmInferenceServiceConfigs
+    title: LLMInferenceServiceConfigs
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha2
+        resource: llminferenceserviceconfigs
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: gateways
+    title: Gateways
+    sources:
+      - group: gateway.networking.k8s.io
+        version: v1
+        resource: gateways
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: httpRoutes
+    title: HTTPRoutes
+    sources:
+      - group: gateway.networking.k8s.io
+        version: v1
+        resource: httproutes
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: inferencePools
+    title: InferencePools
+    sources:
+      - group: inference.networking.k8s.io
+        version: v1
+        resource: inferencepools
+        scope: namespace
+      - group: inference.networking.x-k8s.io
+        version: v1alpha2
+        resource: inferencepools
+        scope: namespace
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: storageContainers
+    title: Storage containers
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: clusterstoragecontainers
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name

@@ -1,0 +1,32 @@
+name: KServe version bump
+description: Track support for a new KServe release (usually opened by the kserve-track workflow)
+labels: [area/kserve-version, needs-triage]
+body:
+  - type: input
+    id: kserve-tag
+    attributes:
+      label: New KServe release tag
+      placeholder: "v0.21.1"
+    validations:
+      required: true
+  - type: input
+    id: release-url
+    attributes:
+      label: KServe release link
+      placeholder: "https://github.com/kserve/kserve/releases/tag/v0.21.1"
+    validations:
+      required: true
+  - type: textarea
+    id: changes
+    attributes:
+      label: API and CRD changes
+      description: New kinds, versions, fields or removed fields that affect the UI.
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: Run `make kserve-bump REF=vX.Y.Z` and open a pull request
+        - label: Check the `[VERIFY]` items in `docs/internal/` against the new KServe source
+        - label: Add overlays or reference resolvers for new or changed fields
+        - label: Confirm the end-to-end suite passes against the new KServe release
