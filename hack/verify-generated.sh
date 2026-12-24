@@ -8,7 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 status=0
-tag="v$(tr -d '[:space:]' < VERSION)"
+version="$(tr -d '[:space:]' < VERSION)"
+base="${version%%-*}"
+tag="v${base}"
 
 if [ -d cmd/gen-crds ] && [ -d schemas/kserve ]; then
   if [ ! -d ".cache/kserve/$tag" ]; then

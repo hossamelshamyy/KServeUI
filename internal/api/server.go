@@ -162,6 +162,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/checks", s.withUser(s.handleClusterChecks))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/capacity", s.withUser(s.handleCapacity))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/allocations", s.withUser(s.handleAllocations))
+	s.handle(mux, http.MethodGet, "/api/v1/cluster/placement", s.withUser(s.handlePlacement))
 	s.handle(mux, http.MethodGet, "/api/v1/namespaces/{namespace}/quotas", s.withUser(s.handleQuotas))
 	s.handle(mux, http.MethodGet, "/api/v1/references/{id}", s.withUser(s.handleReference))
 	s.handle(mux, http.MethodPost, "/api/v1/validate", s.withUser(s.handleValidate))
@@ -176,6 +177,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	s.handle(mux, http.MethodPut, "/api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}", s.withUser(s.handleReplace))
 	s.handle(mux, http.MethodPatch, "/api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}", s.withUser(s.handlePatch))
 	s.handle(mux, http.MethodDelete, "/api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}", s.withUser(s.handleDelete))
+	s.handle(mux, http.MethodPost, "/api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}/recreate-workloads", s.withUser(s.handleRecreateWorkloads))
 
 	s.handle(mux, http.MethodGet, "/api/v1/watch", s.withUser(s.handleWatch))
 	s.handle(mux, http.MethodGet, "/api/v1/namespaces/{namespace}/pods/{name}/logs", s.withUser(s.handleLogs))

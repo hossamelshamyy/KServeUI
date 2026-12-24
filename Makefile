@@ -4,7 +4,8 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 VERSION := $(shell tr -d '[:space:]' < VERSION)
-KSERVE_VERSION := v$(VERSION)
+BASE_VERSION := $(shell tr -d '[:space:]' < VERSION | sed 's/-.*//')
+KSERVE_VERSION := v$(BASE_VERSION)
 LH := github.com/kserve-ui/kserve-ui/internal/version
 GO_PACKAGES := ./cmd/... ./internal/... ./tests/integration/...
 ENVTEST_K8S_VERSION := 1.36.2

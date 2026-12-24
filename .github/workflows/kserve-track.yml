@@ -29,6 +29,7 @@ jobs:
         id: compare
         run: |
           pinned="$(tr -d '[:space:]' < VERSION)"
+          pinned="${pinned%%-*}"
           latest="${{ steps.latest.outputs.tag }}"
           echo "pinned=$pinned latest=$latest"
           if [ -z "$latest" ] || [ "v${pinned}" = "$latest" ]; then

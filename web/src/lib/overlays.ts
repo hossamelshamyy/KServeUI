@@ -4,7 +4,14 @@
 import type { JsonObject } from './schemaPath'
 import { schemaProperties } from './schemaPath'
 
-export type Widget = 'reference' | 'accelerator' | 'json' | 'textarea'
+export type Widget = 'reference' | 'accelerator' | 'json' | 'textarea' | 'topology' | 'placement'
+
+export interface VisibleWhen {
+  path: string
+  exists?: boolean
+  equals?: unknown
+  notEquals?: unknown
+}
 
 export interface FieldOverlay {
   label?: string
@@ -12,10 +19,11 @@ export interface FieldOverlay {
   widget?: Widget
   /** Reference registry id for widget "reference". */
   reference?: string
-  /** Root path the widget writes to (accelerator picker). */
+  /** Root path the widget writes to (accelerator picker, topology, placement). */
   targetPath?: string
   placeholder?: string
   hidden?: boolean
+  visibleWhen?: VisibleWhen
 }
 
 export interface SectionOverlay {
@@ -24,6 +32,33 @@ export interface SectionOverlay {
   description?: string
   fields: string[]
   advanced?: boolean
+  visibleWhen?: VisibleWhen
+}
+
+export function visibleWhenMatches(condition: VisibleWhen | undefined, root: unknown): boolean {
+  if (!condition) {
+    return true
+  }
+  const path = condition.path.split('.')
+  let current: unknown = root
+  for (const segment of path) {
+    if (typeof current !== 'object' || current === null) {
+      current = undefined
+      break
+    }
+    current = (current as Record<string, unknown>)[segment]
+  }
+  const exists = current !== undefined && current !== null
+  if (condition.exists !== undefined && exists !== condition.exists) {
+    return false
+  }
+  if ('equals' in condition && JSON.stringify(current) !== JSON.stringify(condition.equals)) {
+    return false
+  }
+  if ('notEquals' in condition && JSON.stringify(current) === JSON.stringify(condition.notEquals)) {
+    return false
+  }
+  return true
 }
 
 export interface StepOverlay {
@@ -74,6 +109,12 @@ const inferenceService: Overlay = {
       fields: ['spec.predictor.model.resources', 'spec.predictor.serviceAccountName'],
     },
     {
+      id: 'placement',
+      title: 'Placement and hardware',
+      description: 'Where the predictor pods can run and which nodes they tolerate.',
+      fields: ['spec.predictor.nodeSelector'],
+    },
+    {
       id: 'scaling',
       title: 'Autoscaling',
       fields: [
@@ -92,15 +133,13 @@ const inferenceService: Overlay = {
         'spec.predictor.model.env',
         'spec.predictor.model.args',
         'spec.predictor.model.command',
-        'spec.predictor.nodeSelector',
-        'spec.predictor.tolerations',
       ],
     },
   ],
   steps: [
     { id: 'basics', title: 'Basics', sections: ['basic'] },
     { id: 'model', title: 'Model', sections: ['model'] },
-    { id: 'resources', title: 'Resources', sections: ['resources', 'scaling'] },
+    { id: 'resources', title: 'Resources', sections: ['resources', 'placement', 'scaling'] },
     { id: 'advanced', title: 'Advanced', sections: ['advanced'] },
   ],
   fields: {
@@ -168,14 +207,19 @@ const inferenceService: Overlay = {
     },
     'spec.predictor.model.args': { label: 'Container arguments' },
     'spec.predictor.model.command': { label: 'Container command' },
-    'spec.predictor.nodeSelector': { label: 'Node selector (JSON object)', widget: 'json' },
-    'spec.predictor.tolerations': { label: 'Tolerations (JSON array)', widget: 'json' },
+    'spec.predictor.nodeSelector': {
+      label: 'Placement and hardware',
+      widget: 'placement',
+      targetPath: 'spec.predictor',
+      help: 'Choose a node or GPU model, node labels, and tolerations from the cluster. Existing scheduling fields are preserved.',
+    },
+    'spec.predictor.tolerations': { hidden: true },
   },
 }
 
 const llmWorkloadFields = [
+  'spec.prefill',
   'spec.replicas',
-  'spec.prefill.replicas',
   'spec.parallelism.tensor',
   'spec.parallelism.pipeline',
   'spec.parallelism.data',
@@ -204,9 +248,40 @@ const llmFields: Record<string, FieldOverlay> = {
   },
   'spec.storageInitializer.enabled': { label: 'Run storage initializer' },
   'spec.replicas': { label: 'Replicas' },
+  'spec.prefill': {
+    label: 'Workload topology',
+    widget: 'topology',
+    targetPath: 'spec.prefill',
+    help: 'Single-node serves prefill and decode in one workload. Prefill/Decode disaggregated adds a separate prefill workload; changing this on an existing service requires recreating KServe-managed workloads.',
+  },
   'spec.prefill.replicas': {
     label: 'Prefill replicas',
-    help: 'Replicas for the prefill workload when prefill/decode disaggregation is used.',
+    help: 'Optional; KServe defaults it when empty. Replicas for the separate prefill workload.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
+  },
+  'spec.prefill.template': {
+    label: 'Prefill pod template',
+    widget: 'json',
+    placeholder: '{}',
+    help: 'Pod spec for the prefill workload (containers with image and resources, volumes, env). The bundled KServe prefill preset uses a CUDA image; set a CPU-compatible template on clusters without GPUs.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
+  },
+  'spec.prefill.worker': {
+    label: 'Prefill worker pod template',
+    widget: 'json',
+    placeholder: '{}',
+    help: 'Optional multi-node prefill worker pod template.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
+  },
+  'spec.prefill.scaling.minReplicas': {
+    label: 'Prefill minimum replicas',
+    help: 'Autoscaling floor for the prefill workload.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
+  },
+  'spec.prefill.scaling.maxReplicas': {
+    label: 'Prefill maximum replicas',
+    help: 'Autoscaling ceiling for the prefill workload.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
   },
   'spec.parallelism.tensor': { label: 'Tensor parallelism' },
   'spec.parallelism.pipeline': { label: 'Pipeline parallelism' },
@@ -246,6 +321,19 @@ const llmFields: Record<string, FieldOverlay> = {
   },
   'spec.router.scheduler.replicas': { label: 'Scheduler replicas' },
   'spec.template': { label: 'Pod template (JSON object)', widget: 'json' },
+  'spec.template.nodeSelector': {
+    label: 'Main workload placement',
+    widget: 'placement',
+    targetPath: 'spec.template',
+    help: 'Where the main (single-node or decode) workload can run: node, GPU model, node labels and tolerations.',
+  },
+  'spec.prefill.template.nodeSelector': {
+    label: 'Prefill workload placement',
+    widget: 'placement',
+    targetPath: 'spec.prefill.template',
+    help: 'Where the separate prefill workload can run in Prefill/Decode disaggregated mode.',
+    visibleWhen: { path: 'spec.prefill', exists: true },
+  },
   'spec.worker': { label: 'Worker pods (JSON object)', widget: 'json' },
   'spec.router.route.http.spec': { label: 'HTTPRoute spec (JSON object)', widget: 'json' },
   'spec.router.scheduler.pool.spec': { label: 'InferencePool spec (JSON object)', widget: 'json' },
@@ -270,8 +358,29 @@ const llmInferenceService: Overlay = {
     {
       id: 'workload',
       title: 'Workload',
-      description: 'Replicas and parallelism.',
+      description: 'Topology, replicas and parallelism.',
       fields: llmWorkloadFields,
+    },
+    {
+      id: 'prefill',
+      title: 'Prefill',
+      description:
+        'Settings for the separate prefill workload in Prefill/Decode disaggregated mode.',
+      fields: [
+        'spec.prefill.replicas',
+        'spec.prefill.template',
+        'spec.prefill.worker',
+        'spec.prefill.scaling.minReplicas',
+        'spec.prefill.scaling.maxReplicas',
+      ],
+      visibleWhen: { path: 'spec.prefill', exists: true },
+    },
+    {
+      id: 'placement',
+      title: 'Placement and hardware',
+      description:
+        'Node, GPU model, node labels and tolerations for the main and prefill workloads.',
+      fields: ['spec.template.nodeSelector', 'spec.prefill.template.nodeSelector'],
     },
     {
       id: 'routing',
@@ -301,7 +410,7 @@ const llmInferenceService: Overlay = {
     { id: 'basics', title: 'Basics', sections: ['basic'] },
     { id: 'config', title: 'Configuration', sections: ['config'] },
     { id: 'model', title: 'Model', sections: ['model'] },
-    { id: 'workload', title: 'Workload', sections: ['workload'] },
+    { id: 'workload', title: 'Workload', sections: ['workload', 'prefill', 'placement'] },
     { id: 'routing', title: 'Routing', sections: ['routing'] },
     { id: 'advanced', title: 'Advanced', sections: ['advanced'] },
   ],
@@ -477,6 +586,27 @@ const llmInferenceServiceConfig: Overlay = {
       fields: ['spec.model.uri', 'spec.model.name', 'spec.storageInitializer.enabled'],
     },
     { id: 'workload', title: 'Workload', fields: llmWorkloadFields },
+    {
+      id: 'prefill',
+      title: 'Prefill',
+      description:
+        'Settings for the separate prefill workload in Prefill/Decode disaggregated mode.',
+      fields: [
+        'spec.prefill.replicas',
+        'spec.prefill.template',
+        'spec.prefill.worker',
+        'spec.prefill.scaling.minReplicas',
+        'spec.prefill.scaling.maxReplicas',
+      ],
+      visibleWhen: { path: 'spec.prefill', exists: true },
+    },
+    {
+      id: 'placement',
+      title: 'Placement and hardware',
+      description:
+        'Node, GPU model, node labels and tolerations for the main and prefill workloads.',
+      fields: ['spec.template.nodeSelector', 'spec.prefill.template.nodeSelector'],
+    },
     {
       id: 'advanced',
       title: 'Advanced',

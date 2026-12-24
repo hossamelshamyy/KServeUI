@@ -9,8 +9,14 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import { useCatalog, useResource } from '@/api/hooks'
-import { groupSegment, namespaceSegment, type Gvr, type KubeResource } from '@/api/types'
+import { useCatalog, useOwned, useResource } from '@/api/hooks'
+import {
+  groupSegment,
+  namespaceSegment,
+  type Gvr,
+  type KubeResource,
+  type RecreateWorkloadsResponse,
+} from '@/api/types'
 import { useWatch } from '@/api/watch'
 import { Alert, Skeleton } from '@/design-system/ui/alert'
 import { Badge } from '@/design-system/ui/badge'
@@ -36,6 +42,7 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { canDo } from '@/features/auth/permissions'
 import { QueryError } from '@/features/common/QueryError'
 import { findCatalogResource, sectionForResource } from '@/lib/catalog'
+import { isImmutableSelectorError, immutableSelectorRemediation } from '@/lib/kubeErrors'
 import { getConditions, resourceAge, resourceUrl } from '@/lib/resource'
 import { MetricsPanel } from '@/features/metrics/MetricsPanel'
 import { PlaygroundPanel } from '@/features/playground/PlaygroundPanel'
@@ -125,6 +132,31 @@ export function ResourceDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [recreateOpen, setRecreateOpen] = useState(false)
+  const [recreating, setRecreating] = useState(false)
+  const [recreateError, setRecreateError] = useState<string | null>(null)
+  const [recreateNotice, setRecreateNotice] = useState<{
+    warnings: string[]
+    success: boolean
+  } | null>(null)
+  const ownedQuery = useOwned(gvr, namespace, name, {
+    enabled: recreateOpen && namespace !== '',
+  })
+  const recreateWorkloads = useMemo(
+    () =>
+      (ownedQuery.data?.items ?? [])
+        .filter((item) =>
+          ['deployments', 'statefulsets', 'leaderworkersets'].includes(item.resource),
+        )
+        .map((item) => ({
+          group: item.group,
+          version: item.version,
+          resource: item.resource,
+          name: item.name,
+          kind: item.kind,
+        })),
+    [ownedQuery.data],
+  )
 
   // Permissions depend on the namespace. Refresh the rules for the namespace
   // of the displayed object when needed.
@@ -186,6 +218,78 @@ export function ResourceDetailPage() {
     } finally {
       setDeleting(false)
     }
+  }
+
+  const handleRecreateWorkloads = async () => {
+    if (!resource) {
+      return
+    }
+    setRecreating(true)
+    setRecreateError(null)
+    try {
+      const desired: Record<string, unknown> = { ...resource }
+      delete desired.status
+      const response = await api.post<RecreateWorkloadsResponse>(
+        `/resources/${groupSegment(gvr.group)}/${gvr.version}/${gvr.resource}/${namespaceSegment(namespace)}/${encodeURIComponent(name)}/recreate-workloads`,
+        {
+          object: desired,
+          workloads:
+            recreateWorkloads.length > 0
+              ? recreateWorkloads.map(
+                  ({ group, version, resource: resourceName, name: workloadName }) => ({
+                    group,
+                    version,
+                    resource: resourceName,
+                    name: workloadName,
+                  }),
+                )
+              : undefined,
+        },
+      )
+      setRecreateOpen(false)
+      setRecreateNotice({
+        warnings: response.warnings ?? [],
+        success: (response.warnings ?? []).length === 0,
+      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['resource', gvr.group, gvr.version, gvr.resource, namespace, name],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['resource-list', gvr.group, gvr.version, gvr.resource],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['owned', gvr.group, gvr.version, gvr.resource, namespace, name],
+        }),
+      ])
+    } catch (caught) {
+      setRecreateError(
+        isImmutableSelectorError(caught)
+          ? (immutableSelectorRemediation(caught) ?? errorMessage(caught))
+          : errorMessage(caught),
+      )
+    } finally {
+      setRecreating(false)
+    }
+  }
+
+  const immutableMessage = resource
+    ? getConditions(resource)
+        .map((condition) => condition.message ?? '')
+        .find((message) => isImmutableSelectorError(message))
+    : undefined
+  const immutableNotice = immutableMessage ? immutableSelectorRemediation(immutableMessage) : null
+  const editParams = {
+    group: groupSegment(gvr.group),
+    version: gvr.version,
+    resource: gvr.resource,
+    namespace: namespaceSegment(namespace),
+    name,
+  }
+  const cloneParams = {
+    group: groupSegment(gvr.group),
+    version: gvr.version,
+    resource: gvr.resource,
   }
 
   return (
@@ -268,6 +372,64 @@ export function ResourceDetailPage() {
           )}
         </div>
       </header>
+
+      {immutableNotice && (
+        <Alert variant="warning">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="font-semibold">Controller-owned workload selector cannot be updated</p>
+            <p>{immutableNotice}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/k/$group/$version/$resource/n/$namespace/$name/edit" params={editParams}>
+                  Edit {kind}
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link
+                  to="/k/$group/$version/$resource/new"
+                  params={cloneParams}
+                  search={{ clone: name, namespace }}
+                >
+                  Clone as new service
+                </Link>
+              </Button>
+              {namespace !== '' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setRecreateError(null)
+                    setRecreateOpen(true)
+                  }}
+                >
+                  Recreate workloads
+                </Button>
+              )}
+            </div>
+          </div>
+        </Alert>
+      )}
+
+      {recreateNotice && (
+        <Alert variant={recreateNotice.success ? 'success' : 'warning'}>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <p className="font-semibold">
+              {recreateNotice.success
+                ? 'Controller-owned workloads were recreated'
+                : 'Resource updated, but some workloads need attention'}
+            </p>
+            {recreateNotice.success ? (
+              <p>KServe will recreate the workloads with the correct selectors.</p>
+            ) : (
+              <ul className="flex list-disc flex-col gap-1 pl-4">
+                {recreateNotice.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Alert>
+      )}
 
       {query.isPending && (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label={`Loading ${name}`}>
@@ -389,6 +551,80 @@ export function ResourceDetailPage() {
               onClick={() => void handleDelete()}
             >
               {deleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={recreateOpen}
+        onOpenChange={(open) => {
+          if (!recreating) {
+            setRecreateOpen(open)
+            if (!open) {
+              setRecreateError(null)
+            }
+          }
+        }}
+      >
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Recreate controller-owned workloads?</DialogTitle>
+            <DialogDescription>
+              This deletes the controller-owned workloads below so KServe can recreate them with the
+              correct immutable selectors. The service may be briefly unavailable while the
+              workloads restart.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-control border border-border bg-neutral-light/40 p-3 text-sm">
+            <p className="font-semibold">Workloads to recreate</p>
+            {ownedQuery.isPending && (
+              <div className="mt-2 flex flex-col gap-2" aria-busy="true">
+                <Skeleton className="h-5 w-full" />
+                <Skeleton className="h-5 w-3/4" />
+              </div>
+            )}
+            {ownedQuery.isError && (
+              <p className="mt-1 text-neutral-dark">
+                Could not list the owned workloads; the server will discover them before deleting.
+              </p>
+            )}
+            {ownedQuery.isSuccess && recreateWorkloads.length === 0 && (
+              <p className="mt-1 text-neutral-dark">
+                No existing controller-owned Deployments, StatefulSets or LeaderWorkerSets were
+                found.
+              </p>
+            )}
+            {ownedQuery.isSuccess && recreateWorkloads.length > 0 && (
+              <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-4 text-neutral-dark">
+                {recreateWorkloads.map((workload) => (
+                  <li key={`${workload.resource}/${workload.name}`}>
+                    {workload.kind} {workload.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {recreateError && <Alert variant="danger">{recreateError}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={recreating}
+              onClick={() => {
+                setRecreateOpen(false)
+                setRecreateError(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={recreating}
+              onClick={() => void handleRecreateWorkloads()}
+            >
+              {recreating ? 'Recreating…' : 'Recreate workloads'}
             </Button>
           </div>
         </DialogContent>

@@ -124,6 +124,7 @@ function NamespaceInput() {
         options={names}
         onChange={(next) => setNamespace(next ?? '')}
         commitOnChange={false}
+        clearLabel="namespace filter"
         placeholder="All namespaces"
         emptyMessage="No namespaces found; type a name."
         className="w-36 sm:w-44"

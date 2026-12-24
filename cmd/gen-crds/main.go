@@ -142,7 +142,11 @@ func run() error {
 		return fmt.Errorf("read VERSION: %w", err)
 	}
 	version := strings.TrimSpace(string(versionRaw))
-	tag := "v" + version
+	base := version
+	if suffix := strings.IndexByte(base, '-'); suffix >= 0 {
+		base = base[:suffix]
+	}
+	tag := "v" + base
 
 	src := flag.String("src", filepath.Join(".cache", "kserve", tag), "KServe source checkout")
 	out := flag.String("out", filepath.Join("schemas", "kserve"), "output directory (one sub-directory per version)")
@@ -169,7 +173,7 @@ func run() error {
 		return err
 	}
 
-	baseDir := filepath.Join(*out, version)
+	baseDir := filepath.Join(*out, base)
 	if err := os.RemoveAll(baseDir); err != nil {
 		return err
 	}
@@ -178,7 +182,7 @@ func run() error {
 	}
 
 	index := indexFile{
-		KServe:    kserveInfo{Tag: tag, Commit: commit, Version: version},
+		KServe:    kserveInfo{Tag: tag, Commit: commit, Version: base},
 		Generator: generatorVersion,
 	}
 

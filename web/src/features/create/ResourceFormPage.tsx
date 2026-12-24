@@ -2,31 +2,46 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useRouterState, useSearch } from '@tanstack/react-router'
 import * as yaml from 'js-yaml'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import { useCatalog, useResource, useSchema } from '@/api/hooks'
+import { useCatalog, useOwned, useResource, useSchema } from '@/api/hooks'
 import {
   groupSegment,
   namespaceSegment,
   type Gvr,
   type KubeResource,
+  type RecreateWorkloadsResponse,
   type ValidateResult,
 } from '@/api/types'
 import { Alert, Skeleton } from '@/design-system/ui/alert'
 import { Badge } from '@/design-system/ui/badge'
 import { Button } from '@/design-system/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/design-system/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/design-system/ui/dialog'
 import { Textarea } from '@/design-system/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/design-system/ui/tabs'
 import { QueryError } from '@/features/common/QueryError'
 import { useNamespace } from '@/features/namespaces/NamespaceContext'
 import { findCatalogResource, sectionForResource } from '@/lib/catalog'
 import { compileResourceSchema, toAjvSchema } from '@/lib/kubernetesSchema'
+import {
+  explainKubeError,
+  immutableSelectorRemediation,
+  isImmutableSelectorError,
+} from '@/lib/kubeErrors'
 import { overlayFor } from '@/lib/overlays'
+import { detectTransitions } from '@/lib/transitions'
+import { PrefillCompatibilityNotice } from './PrefillCompatibilityNotice'
 import { SchemaForm } from './SchemaForm'
 import {
   errorsByField,
@@ -91,6 +106,8 @@ export function ResourceFormPage() {
     | { group?: string; version?: string; resource?: string; namespace?: string; name?: string }
     | undefined
   const search = useSearch({ strict: false }) as { clone?: string; namespace?: string } | undefined
+  const locationState = useRouterState({ select: (state) => state.location.state }) as
+    { cloneObject?: Record<string, unknown> } | undefined
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { namespace: selectedNamespace } = useNamespace()
@@ -110,6 +127,10 @@ export function ResourceFormPage() {
       ? search.namespace
       : selectedNamespace || 'default'
   const defaultNamespace = selectedNamespace || 'default'
+  const cloneObject =
+    !isEdit && cloneName && locationState?.cloneObject && isJsonObject(locationState.cloneObject)
+      ? locationState.cloneObject
+      : undefined
 
   const { data: catalog, isPending: catalogPending } = useCatalog()
   const entry = findCatalogResource(catalog, gvr)
@@ -124,10 +145,18 @@ export function ResourceFormPage() {
     gvr,
     isEdit ? editNamespace : cloneNamespace,
     isEdit ? editName : (cloneName ?? ''),
-    { enabled: Boolean(entry) && (isEdit || Boolean(cloneName)) },
+    { enabled: Boolean(entry) && (isEdit || (Boolean(cloneName) && !cloneObject)) },
   )
 
   const [values, setValues] = useState<Record<string, unknown> | null>(null)
+  const [original, setOriginal] = useState<Record<string, unknown> | null>(null)
+  const [recreateOpen, setRecreateOpen] = useState(false)
+  const [recreating, setRecreating] = useState(false)
+  const [recreateError, setRecreateError] = useState<string | null>(null)
+  const [migrationWarnings, setMigrationWarnings] = useState<string[]>([])
+  const ownedQuery = useOwned(gvr, editNamespace, editName, {
+    enabled: isEdit && recreateOpen,
+  })
   const initializedRef = useRef<string | null>(null)
   const identity = `${isEdit ? 'edit' : 'create'}:${editNamespace}:${editName}:${cloneName ?? ''}:${cloneNamespace}:${entry?.kind ?? ''}:${defaultNamespace}`
 
@@ -136,6 +165,14 @@ export function ResourceFormPage() {
       return
     }
     if (isEdit || cloneName) {
+      if (cloneName && cloneObject) {
+        const copy = JSON.parse(JSON.stringify(cloneObject)) as Record<string, unknown>
+        prepareClone(copy, entry.kind)
+        initializedRef.current = identity
+        setOriginal(null)
+        setValues(copy)
+        return
+      }
       if (!sourceQuery.data) {
         return
       }
@@ -144,10 +181,14 @@ export function ResourceFormPage() {
         prepareClone(copy, entry.kind)
       }
       initializedRef.current = identity
+      setOriginal(
+        isEdit ? (JSON.parse(JSON.stringify(sourceQuery.data)) as Record<string, unknown>) : null,
+      )
       setValues(copy)
       return
     }
     initializedRef.current = identity
+    setOriginal(null)
     setValues({
       apiVersion: entry.group === 'core' ? entry.version : `${entry.group}/${entry.version}`,
       kind: entry.kind,
@@ -160,6 +201,7 @@ export function ResourceFormPage() {
     identity,
     isEdit,
     cloneName,
+    cloneObject,
     cloneNamespace,
     sourceQuery.data,
     namespaced,
@@ -188,9 +230,50 @@ export function ResourceFormPage() {
     validate: ReturnType<typeof compileResourceSchema>
   } | null>(null)
 
+  const identityRef = useRef(identity)
+  useEffect(() => {
+    if (identityRef.current === identity) {
+      return
+    }
+    identityRef.current = identity
+    setReview(null)
+    setErrorsByPath({})
+    setFormError(null)
+    setClientIssues([])
+    setYamlError(null)
+    setActiveTab('form')
+    setStepIndex(0)
+    setMigrationWarnings([])
+    setRecreateOpen(false)
+    setRecreateError(null)
+  }, [identity])
+
   const steps = !isEdit && overlay?.steps && overlay.steps.length > 0 ? overlay.steps : undefined
   const currentStep = steps ? Math.min(stepIndex, steps.length - 1) : 0
   const activeSectionIds = steps && !review ? steps[currentStep].sections : undefined
+
+  const transitions = useMemo(() => {
+    if (!isEdit || !original || !values || !entry) {
+      return []
+    }
+    return detectTransitions(entry.kind, original, values)
+  }, [isEdit, original, values, entry])
+
+  const ownedWorkloads = useMemo(
+    () =>
+      (ownedQuery.data?.items ?? [])
+        .filter((item) =>
+          ['deployments', 'statefulsets', 'leaderworkersets'].includes(item.resource),
+        )
+        .map((item) => ({
+          group: item.group,
+          version: item.version,
+          resource: item.resource,
+          name: item.name,
+          kind: item.kind,
+        })),
+    [ownedQuery.data],
+  )
 
   const clearFeedback = () => {
     setErrorsByPath({})
@@ -314,8 +397,111 @@ export function ResourceFormPage() {
     }
   }
 
+  const goClone = () => {
+    if (!values || !entry) {
+      return
+    }
+    const metadata = isJsonObject(values.metadata) ? values.metadata : {}
+    const sourceName =
+      typeof metadata.name === 'string' && metadata.name !== '' ? metadata.name : editName
+    void navigate({
+      to: '/k/$group/$version/$resource/new',
+      params: {
+        group: groupSegment(gvr.group),
+        version: gvr.version,
+        resource: gvr.resource,
+      },
+      search: { clone: sourceName, namespace: editNamespace },
+      state: { cloneObject: values } as never,
+    })
+  }
+
+  const recreateAndSubmit = async () => {
+    if (!values || !entry) {
+      return
+    }
+    setRecreating(true)
+    setRecreateError(null)
+    setFormError(null)
+    try {
+      const current = await withLatestResourceVersion(values)
+      if (!clientValidate(current)) {
+        setRecreateOpen(false)
+        return
+      }
+      const response = await api.post<RecreateWorkloadsResponse>(
+        `${itemPath(gvr, editNamespace, editName)}/recreate-workloads`,
+        {
+          object: current,
+          workloads:
+            ownedWorkloads.length > 0
+              ? ownedWorkloads.map(({ group, version, resource, name: workloadName }) => ({
+                  group,
+                  version,
+                  resource,
+                  name: workloadName,
+                }))
+              : undefined,
+        },
+      )
+      await queryClient.invalidateQueries({
+        queryKey: ['resource', gvr.group, gvr.version, gvr.resource, editNamespace, editName],
+      })
+      await queryClient.invalidateQueries({
+        queryKey: ['resource-list', gvr.group, gvr.version, gvr.resource],
+      })
+      await queryClient.invalidateQueries({
+        queryKey: ['owned', gvr.group, gvr.version, gvr.resource, editNamespace, editName],
+      })
+      setRecreateOpen(false)
+      if (response.warnings && response.warnings.length > 0) {
+        setMigrationWarnings(response.warnings)
+        const updated = (response.object ?? current) as Record<string, unknown>
+        setOriginal(JSON.parse(JSON.stringify(updated)) as Record<string, unknown>)
+        setValues(updated)
+        setReview(null)
+        return
+      }
+      void navigate({
+        to: '/k/$group/$version/$resource/n/$namespace/$name',
+        params: {
+          group: groupSegment(gvr.group),
+          version: gvr.version,
+          resource: gvr.resource,
+          namespace: namespaceSegment(editNamespace),
+          name: editName,
+        },
+      })
+    } catch (error) {
+      const message =
+        (error instanceof ApiError && isImmutableSelectorError(error)
+          ? immutableSelectorRemediation(error)
+          : null) ?? (error instanceof ApiError ? explainKubeError(error) : errorMessage(error))
+      if (error instanceof ApiError && error.causes.length > 0) {
+        setErrorsByPath(
+          errorsByField(
+            error.causes.map((cause) => ({
+              field: cause.field,
+              message: cause.message || error.message,
+            })),
+          ),
+        )
+      }
+      setRecreateError(message)
+      setFormError(message)
+    } finally {
+      setRecreating(false)
+    }
+  }
+
   const submit = async () => {
     if (!values || !entry) {
+      return
+    }
+    if (isEdit && transitions.length > 0) {
+      setFormError(
+        'This edit changes the workload topology. Use "Clone as new service" or "Recreate workloads and apply" instead of a plain save.',
+      )
       return
     }
     setSubmitting(true)
@@ -373,9 +559,11 @@ export function ResourceFormPage() {
             ),
           )
         }
-        setFormError(error.message)
+        setFormError(isImmutableSelectorError(error) ? explainKubeError(error) : error.message)
       } else {
-        setFormError(errorMessage(error))
+        setFormError(
+          isImmutableSelectorError(error) ? explainKubeError(error) : errorMessage(error),
+        )
       }
     } finally {
       setSubmitting(false)
@@ -459,7 +647,7 @@ export function ResourceFormPage() {
     )
   }
 
-  const loadingSource = (isEdit || Boolean(cloneName)) && sourceQuery.isPending
+  const loadingSource = (isEdit || Boolean(cloneName)) && !cloneObject && sourceQuery.isPending
   if (!values || !schema || loadingSource) {
     return (
       <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading resource">
@@ -518,6 +706,89 @@ export function ResourceFormPage() {
     </div>
   )
 
+  const recreateDialog = (
+    <Dialog
+      open={recreateOpen}
+      onOpenChange={(open) => {
+        if (!recreating) {
+          setRecreateOpen(open)
+          if (!open) {
+            setRecreateError(null)
+          }
+        }
+      }}
+    >
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Recreate workloads and apply?</DialogTitle>
+          <DialogDescription>
+            This saves the edited {entry.kind} and deletes the controller-owned workloads below so
+            KServe can recreate them with the new immutable selectors. The service may be briefly
+            unavailable while the workloads restart.
+          </DialogDescription>
+        </DialogHeader>
+        {transitions.length > 0 && (
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-neutral-dark">
+            {transitions.map((transition) => (
+              <li key={transition.id}>{transition.title}</li>
+            ))}
+          </ul>
+        )}
+        <div className="rounded-control border border-border bg-neutral-light/40 p-3 text-sm">
+          <p className="font-semibold">Workloads to recreate</p>
+          {ownedQuery.isPending && (
+            <div className="mt-2 flex flex-col gap-2" aria-busy="true">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-3/4" />
+            </div>
+          )}
+          {ownedQuery.isError && (
+            <p className="mt-1 text-neutral-dark">
+              Could not list the owned workloads; the server will discover them before deleting.
+            </p>
+          )}
+          {ownedQuery.isSuccess && ownedWorkloads.length === 0 && (
+            <p className="mt-1 text-neutral-dark">
+              No existing controller-owned Deployments, StatefulSets or LeaderWorkerSets were found.
+              KServe will reconcile the updated service normally.
+            </p>
+          )}
+          {ownedQuery.isSuccess && ownedWorkloads.length > 0 && (
+            <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-4 text-neutral-dark">
+              {ownedWorkloads.map((workload) => (
+                <li key={`${workload.resource}/${workload.name}`}>
+                  {workload.kind} {workload.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {recreateError && <Alert variant="danger">{recreateError}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={recreating}
+            onClick={() => {
+              setRecreateOpen(false)
+              setRecreateError(null)
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={recreating}
+            onClick={() => void recreateAndSubmit()}
+          >
+            {recreating ? 'Recreating…' : 'Recreate workloads and apply'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+
   if (review) {
     return (
       <div className="flex flex-col gap-5">
@@ -554,26 +825,71 @@ export function ResourceFormPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Alert variant="success">Validation passed.</Alert>
+            <PrefillCompatibilityNotice values={values} />
             <pre className="max-h-[55vh] overflow-auto rounded-control bg-code-bg p-3 font-mono text-xs text-code-text">
               {yaml.dump(review, { noRefs: true, lineWidth: 120, sortKeys: false })}
             </pre>
             {formError && <Alert variant="danger">{formError}</Alert>}
+            {transitions.length > 0 && (
+              <Alert variant="warning">
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <p className="font-semibold">
+                    This edit requires recreating controller workloads
+                  </p>
+                  <ul className="flex list-disc flex-col gap-1 pl-4">
+                    {transitions.map((transition) => (
+                      <li key={transition.id}>
+                        <span className="font-semibold">{transition.title}.</span>{' '}
+                        {transition.description}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    Choose <strong>Clone as new service</strong> to keep the existing service
+                    untouched, or confirm <strong>Recreate workloads and apply</strong> to delete
+                    the verified controller-owned workloads after saving so KServe recreates them.
+                  </p>
+                </div>
+              </Alert>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setReview(null)} disabled={submitting}>
+              <Button
+                variant="outline"
+                onClick={() => setReview(null)}
+                disabled={submitting || recreating}
+              >
                 Back to edit
               </Button>
-              <Button onClick={() => void submit()} disabled={submitting}>
-                {submitting
-                  ? isEdit
-                    ? 'Saving…'
-                    : 'Creating…'
-                  : isEdit
-                    ? 'Save changes'
-                    : `Create ${entry.kind}`}
-              </Button>
+              {isEdit && transitions.length > 0 ? (
+                <>
+                  <Button variant="outline" onClick={goClone} disabled={submitting || recreating}>
+                    Clone as new service
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setRecreateError(null)
+                      setRecreateOpen(true)
+                    }}
+                    disabled={submitting || recreating}
+                  >
+                    Recreate workloads and apply
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={() => void submit()} disabled={submitting}>
+                  {submitting
+                    ? isEdit
+                      ? 'Saving…'
+                      : 'Creating…'
+                    : isEdit
+                      ? 'Save changes'
+                      : `Create ${entry.kind}`}
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
+        {recreateDialog}
       </div>
     )
   }
@@ -637,6 +953,50 @@ export function ResourceFormPage() {
           )}
 
           {validationBlock}
+
+          {migrationWarnings.length > 0 && (
+            <Alert variant="warning">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <p className="font-semibold">Resource updated, but some workloads need attention</p>
+                <ul className="flex list-disc flex-col gap-1 pl-4">
+                  {migrationWarnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+                <Link
+                  to="/k/$group/$version/$resource/n/$namespace/$name"
+                  params={{
+                    group: groupSegment(gvr.group),
+                    version: gvr.version,
+                    resource: gvr.resource,
+                    namespace: namespaceSegment(editNamespace),
+                    name: editName,
+                  }}
+                  className="w-fit text-sm font-semibold text-primary hover:underline"
+                >
+                  Open {editName}
+                </Link>
+              </div>
+            </Alert>
+          )}
+
+          {isEdit && transitions.length > 0 && (
+            <Alert variant="warning">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <p className="font-semibold">This edit changes controller-owned workloads</p>
+                <ul className="flex list-disc flex-col gap-1 pl-4">
+                  {transitions.map((transition) => (
+                    <li key={transition.id}>{transition.title}</li>
+                  ))}
+                </ul>
+                <p>
+                  A normal save would leave KServe unable to update immutable Deployment selectors.
+                  Validate to review, then clone this as a new service or recreate the controller
+                  workloads and apply.
+                </p>
+              </div>
+            </Alert>
+          )}
 
           <SchemaForm
             schema={schema}
@@ -705,6 +1065,7 @@ export function ResourceFormPage() {
           </div>
         </TabsContent>
       </Tabs>
+      {recreateDialog}
     </div>
   )
 }

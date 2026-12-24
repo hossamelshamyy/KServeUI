@@ -2,7 +2,7 @@
 # Copyright 2026 The KServe UI Authors
 # SPDX-License-Identifier: MIT
 #
-# Creates a kind cluster and installs KServe v<VERSION> in Standard
+# Creates a kind cluster and installs the pinned KServe release in Standard
 # (RawDeployment) mode using the official release installer.
 #
 # Environment:
@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."
 
 cluster="${KIND_CLUSTER_NAME:-kserve-ui-dev}"
 version="$(tr -d '[:space:]' < VERSION)"
+version="${version%%-*}"
 mode="${KSERVE_DEPLOYMENT_MODE:-Standard}"
 installer="https://github.com/kserve/kserve/releases/download/v${version}/kserve-standard-mode-full-install-with-manifests.sh"
 

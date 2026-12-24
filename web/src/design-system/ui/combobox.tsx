@@ -3,7 +3,7 @@
 
 import * as Popover from '@radix-ui/react-popover'
 import { Command, useCommandState } from 'cmdk'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown, X } from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -31,6 +31,10 @@ export interface ComboboxProps {
   emptyMessage?: string
   loading?: boolean
   disabled?: boolean
+  /** Show a clear button and allow clearing the value. Defaults to true. */
+  clearable?: boolean
+  /** Accessible field name used in the clear button label. */
+  clearLabel?: string
   /**
    * When true (the default) typed text is reported through onChange while the
    * user types, like a text input. When false, typed text is committed when
@@ -93,6 +97,8 @@ export function Combobox({
   emptyMessage = 'No results found.',
   loading = false,
   disabled = false,
+  clearable = true,
+  clearLabel,
   commitOnChange = true,
   onSearchChange,
   className,
@@ -116,6 +122,8 @@ export function Combobox({
         emptyMessage={emptyMessage}
         loading={loading}
         disabled={disabled}
+        clearable={clearable}
+        clearLabel={clearLabel}
         commitOnChange={commitOnChange}
         onSearchChange={onSearchChange}
         inputClassName={inputClassName}
@@ -139,6 +147,8 @@ function ComboboxInner({
   emptyMessage,
   loading,
   disabled,
+  clearable,
+  clearLabel,
   commitOnChange,
   onSearchChange,
   inputClassName,
@@ -148,6 +158,7 @@ function ComboboxInner({
   const inputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const escapeRef = useRef(false)
+  const suppressFocusOpenRef = useRef(false)
 
   const [inputValue, setInputValue] = useState(() => displayValue(value, options))
   const [query, setQuery] = useState('')
@@ -255,6 +266,21 @@ function ComboboxInner({
     setOpen(false)
   }
 
+  const clearSelection = () => {
+    escapeRef.current = false
+    setInputValue('')
+    setQuery('')
+    setOpen(false)
+    emitSearch('')
+    if (valueRef.current !== '' || inputValueRef.current !== '') {
+      onChangeRef.current(undefined)
+    }
+    if (inputRef.current && document.activeElement !== inputRef.current) {
+      suppressFocusOpenRef.current = true
+      inputRef.current.focus()
+    }
+  }
+
   const handleInputChange = (next: string) => {
     escapeRef.current = false
     setInputValue(next)
@@ -272,6 +298,16 @@ function ComboboxInner({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      (event.key === 'Backspace' || event.key === 'Delete') &&
+      inputValue === '' &&
+      value !== '' &&
+      clearable
+    ) {
+      event.preventDefault()
+      clearSelection()
+      return
+    }
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -324,6 +360,7 @@ function ComboboxInner({
 
   const inputClasses =
     'h-9 w-full min-w-0 rounded-control border border-border bg-card px-3 py-1 pr-8 text-sm text-foreground placeholder:text-neutral-dark focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50'
+  const showClear = clearable && !disabled && (inputValue !== '' || value !== '')
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
@@ -345,9 +382,13 @@ function ComboboxInner({
             disabled={disabled}
             value={inputValue}
             placeholder={placeholder}
-            className={cn(inputClasses, inputClassName)}
+            className={cn(inputClasses, showClear && 'pr-14', inputClassName)}
             onFocus={() => {
               inputEditingRef.current = true
+              if (suppressFocusOpenRef.current) {
+                suppressFocusOpenRef.current = false
+                return
+              }
               openPopup()
             }}
             onClick={() => openPopup()}
@@ -355,6 +396,22 @@ function ComboboxInner({
             onKeyDown={handleKeyDown}
             onBlur={handleBlur}
           />
+          {showClear && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Clear ${clearLabel ?? 'selection'}`}
+              className="absolute top-1/2 right-8 -translate-y-1/2 rounded-control p-1 text-neutral-dark hover:bg-neutral-light hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+              onMouseDown={(event) => event.preventDefault()}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              onClick={clearSelection}
+            >
+              <X aria-hidden="true" className="size-3.5" />
+            </button>
+          )}
           <ChevronsUpDown
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-neutral-dark"
@@ -371,7 +428,14 @@ function ComboboxInner({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onFocusOutside={(event) => event.preventDefault()}
-        onPointerDownOutside={() => closeAndCommit()}
+        onPointerDownOutside={(event) => {
+          const target = event.target as Node | null
+          if (target && inputRef.current?.parentElement?.contains(target)) {
+            event.preventDefault()
+            return
+          }
+          closeAndCommit()
+        }}
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => event.preventDefault()}
         className="z-50 max-h-72 overflow-y-auto rounded-card border border-border bg-card p-1 text-sm text-foreground shadow-card"

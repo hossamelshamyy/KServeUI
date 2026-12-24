@@ -32,6 +32,13 @@ export type ValidateResult = Schemas['ValidateResult']
 export type PlaygroundRequest = Schemas['PlaygroundRequest']
 export type PlaygroundResponse = Schemas['PlaygroundResponse']
 export type MetricsStatus = Schemas['MetricsStatus']
+export type Placement = Schemas['Placement']
+export type PlacementNode = Placement['nodes'][number]
+export type PlacementLabel = Placement['labels'][number]
+export type PlacementTaintValue = Placement['taints'][number]
+export type RecreateWorkloadRef = Schemas['RecreateWorkloadRef']
+export type RecreateWorkloadsRequest = Schemas['RecreateWorkloadsRequest']
+export type RecreateWorkloadsResponse = Schemas['RecreateWorkloadsResponse']
 
 export interface PrometheusSample {
   metric?: Record<string, string>

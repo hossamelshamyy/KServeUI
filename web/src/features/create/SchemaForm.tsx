@@ -6,7 +6,13 @@ import type { ReactNode } from 'react'
 import { useNamespaces } from '@/api/hooks'
 import { Combobox } from '@/design-system/ui/combobox'
 import { Input, Label } from '@/design-system/ui/input'
-import { defaultOverlay, overlayFor, type Overlay, type SectionOverlay } from '@/lib/overlays'
+import {
+  defaultOverlay,
+  overlayFor,
+  visibleWhenMatches,
+  type Overlay,
+  type SectionOverlay,
+} from '@/lib/overlays'
 import {
   isJsonObject,
   isRequiredAt,
@@ -20,6 +26,7 @@ import {
 } from '@/lib/schemaPath'
 import { cn } from '@/lib/utils'
 import { FieldShell, KeyValueField, SchemaField } from './SchemaField'
+import { PrefillCompatibilityNotice } from './PrefillCompatibilityNotice'
 
 const METRICS_ANNOTATIONS = [
   {
@@ -183,6 +190,7 @@ export function SchemaForm({
             }
             disabled={isEdit}
             placeholder="default"
+            clearLabel={label}
             emptyMessage="No namespaces found; you can type a name."
             aria-invalid={messages.length > 0 || undefined}
             aria-describedby={messages.length > 0 ? 'metadata-namespace-error' : undefined}
@@ -224,7 +232,7 @@ export function SchemaForm({
       return null
     }
     const fieldOverlay = overlay.fields[overlayPath(segments)]
-    if (fieldOverlay?.hidden) {
+    if (fieldOverlay?.hidden || !visibleWhenMatches(fieldOverlay?.visibleWhen, values)) {
       return null
     }
     const name = segments[segments.length - 1] ?? fieldPath
@@ -234,7 +242,9 @@ export function SchemaForm({
       type === 'array' ||
       fieldOverlay?.widget === 'json' ||
       fieldOverlay?.widget === 'accelerator' ||
-      fieldOverlay?.widget === 'textarea'
+      fieldOverlay?.widget === 'textarea' ||
+      fieldOverlay?.widget === 'topology' ||
+      fieldOverlay?.widget === 'placement'
     return (
       <div key={fieldPath} className={cn(wide && 'md:col-span-2')}>
         <SchemaField
@@ -254,40 +264,56 @@ export function SchemaForm({
     )
   }
 
-  const renderSection = (section: SectionOverlay) => (
-    <section
-      key={section.id}
-      aria-labelledby={`section-${section.id}`}
-      className="flex flex-col gap-3"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 id={`section-${section.id}`} className="text-base font-bold">
-          {section.title}
-        </h2>
-        {section.description && <p className="text-sm text-neutral-dark">{section.description}</p>}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {section.fields.map((fieldPath) => renderField(fieldPath))}
-        {section.id === 'basic' && basicIsActive && overlay.metricsAnnotations && (
-          <div className="flex flex-col gap-2 md:col-span-2">
-            <p className="text-sm font-semibold">Metrics</p>
-            {METRICS_ANNOTATIONS.map((item) => (
-              <MetricsAnnotationSwitch
-                key={item.key}
-                id={item.id}
-                title={item.title}
-                help={item.help}
-                annotationKey={item.key}
-                values={values}
-                setAt={setAt}
-                removeAt={removeAt}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  )
+  const renderSection = (section: SectionOverlay) => {
+    if (!visibleWhenMatches(section.visibleWhen, values)) {
+      return null
+    }
+    const sectionFields = section.fields.filter((fieldPath) => {
+      if (fieldPath.startsWith('metadata.')) {
+        return true
+      }
+      return visibleWhenMatches(overlay.fields[fieldPath]?.visibleWhen, values)
+    })
+    if (sectionFields.length === 0) {
+      return null
+    }
+    return (
+      <section
+        key={section.id}
+        aria-labelledby={`section-${section.id}`}
+        className="flex flex-col gap-3"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id={`section-${section.id}`} className="text-base font-bold">
+            {section.title}
+          </h2>
+          {section.description && (
+            <p className="text-sm text-neutral-dark">{section.description}</p>
+          )}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {sectionFields.map((fieldPath) => renderField(fieldPath))}
+          {section.id === 'basic' && basicIsActive && overlay.metricsAnnotations && (
+            <div className="flex flex-col gap-2 md:col-span-2">
+              <p className="text-sm font-semibold">Metrics</p>
+              {METRICS_ANNOTATIONS.map((item) => (
+                <MetricsAnnotationSwitch
+                  key={item.key}
+                  id={item.id}
+                  title={item.title}
+                  help={item.help}
+                  annotationKey={item.key}
+                  values={values}
+                  setAt={setAt}
+                  removeAt={removeAt}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -297,6 +323,9 @@ export function SchemaForm({
           <summary className="cursor-pointer text-base font-bold">Advanced settings</summary>
           <div className="mt-4 flex flex-col gap-6">{advancedSections.map(renderSection)}</div>
         </details>
+      )}
+      {(kind === 'LLMInferenceService' || kind === 'LLMInferenceServiceConfig') && (
+        <PrefillCompatibilityNotice values={values} />
       )}
     </div>
   )

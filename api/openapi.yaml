@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0
+  version: 0.21.0-ui.2
   description: |
     HTTP API of the KServe UI backend.
 
@@ -225,6 +225,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Allocations'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/cluster/placement:
+    get:
+      summary: Scheduling suggestions from cluster nodes
+      description: |
+        Node labels with the values observed across the cluster, taints with
+        their effects and nodes, and per-node allocatable CPU, memory and
+        extended resources. Large label sets are capped and reported with
+        `truncated`. Requires list permission on nodes (the API server's 403
+        is passed through).
+      responses:
+        '200':
+          description: Placement suggestions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Placement'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -537,6 +557,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}/recreate-workloads:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Update a resource and recreate its controller-owned workloads
+      description: |
+        Applies an edit to a resource after a dry-run with strict field
+        validation, then deletes the controller-owned Deployments,
+        StatefulSets and/or LeaderWorkerSets that must be recreated because
+        their immutable fields changed. Workloads are verified to be owned by
+        the edited object before deletion. Every request uses the user's token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecreateWorkloadsRequest'
+      responses:
+        '200':
+          description: The updated object, deleted workloads and any warnings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecreateWorkloadsResponse'
+        '400':
+          $ref: '#/components/responses/KubernetesError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -1134,6 +1200,143 @@ components:
           type: object
           additionalProperties:
             type: integer
+    Placement:
+      type: object
+      required: [nodes, labels, taints]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementNode'
+        labels:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementLabel'
+        taints:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementTaintValue'
+        truncated:
+          type: boolean
+    PlacementNode:
+      type: object
+      required: [name, labels, taints, cpu, memory]
+      properties:
+        name:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        taints:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementTaint'
+        cpu:
+          type: integer
+          description: Millicores
+        memory:
+          type: integer
+          description: Bytes
+        accelerators:
+          type: object
+          additionalProperties:
+            type: integer
+    PlacementTaint:
+      type: object
+      required: [key, effect]
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+        effect:
+          type: string
+    PlacementLabel:
+      type: object
+      required: [key, values]
+      properties:
+        key:
+          type: string
+        values:
+          type: array
+          items:
+            type: object
+            required: [value, nodes]
+            properties:
+              value:
+                type: string
+              nodes:
+                type: array
+                items:
+                  type: string
+    PlacementTaintValue:
+      type: object
+      required: [key, effect, nodes]
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+        effect:
+          type: string
+        nodes:
+          type: array
+          items:
+            type: string
+    RecreateWorkloadRef:
+      type: object
+      required: [group, version, resource, name]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        name:
+          type: string
+    RecreateWorkloadsRequest:
+      type: object
+      required: [object]
+      properties:
+        object:
+          $ref: '#/components/schemas/Resource'
+        workloads:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecreateWorkloadRef'
+          description: Optional explicit workloads; when omitted owned workloads are discovered.
+    RecreatedWorkload:
+      type: object
+      required: [group, version, resource, kind, namespace, name]
+      properties:
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        kind:
+          type: string
+        namespace:
+          type: string
+        name:
+          type: string
+    RecreateWorkloadsResponse:
+      type: object
+      required: [object, deleted]
+      properties:
+        object:
+          $ref: '#/components/schemas/Resource'
+        deleted:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecreatedWorkload'
+        warnings:
+          type: array
+          items:
+            type: string
     CapacityTaint:
       type: object
       required: [key, effect]

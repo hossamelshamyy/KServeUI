@@ -15,6 +15,7 @@ import {
   TableRow,
 } from '@/design-system/ui/table'
 import { QueryError } from '@/features/common/QueryError'
+import { immutableSelectorRemediation, isImmutableSelectorError } from '@/lib/kubeErrors'
 import { cn } from '@/lib/utils'
 
 interface EventsTableProps {
@@ -87,45 +88,62 @@ export function EventsTable({ namespace, name, kind }: EventsTableProps) {
     )
   }
 
+  const immutableEvent = events.find(({ fields }) => isImmutableSelectorError(fields.message))
+  const immutableRemediation = immutableEvent
+    ? immutableSelectorRemediation(immutableEvent.fields.message)
+    : null
   return (
-    <Card>
-      <CardContent className="p-0">
-        <Table aria-label="Events">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Last seen</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead>Message</TableHead>
-              <TableHead>Source</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map(({ event, fields }, index) => (
-              <TableRow key={`${event.metadata?.name ?? 'event'}-${index}`}>
-                <TableCell
-                  className="align-top whitespace-nowrap text-neutral-dark"
-                  title={fields.timestamp}
-                >
-                  {fields.lastSeen ? new Date(fields.lastSeen).toLocaleString() : '—'}
-                </TableCell>
-                <TableCell className="align-top">
-                  <Badge variant={fields.type === 'Warning' ? 'danger' : 'secondary'}>
-                    {fields.type}
-                  </Badge>
-                </TableCell>
-                <TableCell className="align-top font-semibold">{fields.reason}</TableCell>
-                <TableCell className="max-w-[32rem] align-top break-words">
-                  {fields.message}
-                </TableCell>
-                <TableCell className={cn('align-top text-neutral-dark')}>
-                  {fields.source || '—'}
-                </TableCell>
+    <div className="flex flex-col gap-4">
+      {immutableRemediation && (
+        <Alert variant="warning">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <p className="font-semibold">Controller-owned workload selector cannot be updated</p>
+            <p>{immutableRemediation}</p>
+            <p className="break-words text-xs text-neutral-dark">
+              {immutableEvent?.fields.message}
+            </p>
+          </div>
+        </Alert>
+      )}
+      <Card>
+        <CardContent className="p-0">
+          <Table aria-label="Events">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Last seen</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Message</TableHead>
+                <TableHead>Source</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+            </TableHeader>
+            <TableBody>
+              {events.map(({ event, fields }, index) => (
+                <TableRow key={`${event.metadata?.name ?? 'event'}-${index}`}>
+                  <TableCell
+                    className="align-top whitespace-nowrap text-neutral-dark"
+                    title={fields.timestamp}
+                  >
+                    {fields.lastSeen ? new Date(fields.lastSeen).toLocaleString() : '—'}
+                  </TableCell>
+                  <TableCell className="align-top">
+                    <Badge variant={fields.type === 'Warning' ? 'danger' : 'secondary'}>
+                      {fields.type}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="align-top font-semibold">{fields.reason}</TableCell>
+                  <TableCell className="max-w-[32rem] align-top break-words">
+                    {fields.message}
+                  </TableCell>
+                  <TableCell className={cn('align-top text-neutral-dark')}>
+                    {fields.source || '—'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

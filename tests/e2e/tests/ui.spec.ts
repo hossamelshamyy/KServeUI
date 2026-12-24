@@ -167,3 +167,92 @@ test('accepts typed values and suggestions in combobox fields', async ({ page })
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'InferenceService' })).toBeVisible()
 })
+
+test('creates an InferenceService with placement suggestions and clears a reference option', async ({ page }) => {
+  await signIn(page)
+  await page.locator('aside').getByRole('link', { name: 'InferenceService', exact: true }).click()
+  await page.getByRole('link', { name: 'Create InferenceService' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Create InferenceService' })).toBeVisible()
+
+  const name = `e2e-placement-${Date.now()}`
+  await page.locator('#metadata-name').fill(name)
+  await page.getByRole('button', { name: 'Next' }).click()
+
+  const format = page.getByRole('combobox', { name: /^Model format/ })
+  await expect(format).toBeVisible({ timeout: 20_000 })
+  await format.click()
+  await page.getByRole('option', { name: /^sklearn/ }).click()
+  await expect(format).toHaveValue('sklearn')
+
+  const runtime = page.getByRole('combobox', { name: /^Serving runtime/ })
+  await runtime.click()
+  await page.getByRole('option').first().click()
+  await expect(runtime).not.toHaveValue('')
+  await page.getByRole('button', { name: 'Clear Serving runtime' }).click()
+  await expect(runtime).toHaveValue('')
+
+  await page.locator('#field-spec-predictor-model-storageUri').fill('s3://models/e2e-demo')
+
+  await page.getByRole('button', { name: 'Next' }).click()
+  const nodeField = page.locator('#placement-node')
+  await expect(nodeField).toBeVisible()
+  await nodeField.click()
+  const nodeOption = page.getByRole('option').first()
+  const nodeName = (await nodeOption.innerText()).trim()
+  await nodeOption.click()
+  await expect(nodeField).toHaveValue(nodeName)
+
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Validate and review' }).click()
+  await expect(page.getByText('Review and create')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Create InferenceService' }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 20_000 })
+
+  await page.getByRole('tab', { name: 'YAML' }).click()
+  const yamlText = await page.locator('pre').first().innerText()
+  expect(yamlText).toContain('kubernetes.io/hostname')
+  expect(yamlText).toContain(nodeName)
+
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'InferenceService' })).toBeVisible()
+})
+
+test('warns before a topology change of an existing LLMInferenceService', async ({ page, request }) => {
+  const name = `e2e-llm-${Date.now()}`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const collection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceservices'
+  const createResponse = await request.post(`${collection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'serving.kserve.io/v1alpha2',
+      kind: 'LLMInferenceService',
+      metadata: { name, namespace: 'default' },
+      spec: { model: { uri: 'hf://demo/topology-check' }, replicas: 0 },
+    },
+  })
+  expect(createResponse.ok()).toBeTruthy()
+  try {
+    await signIn(page)
+    await page.goto(`/k/serving.kserve.io/v1alpha2/llminferenceservices/n/default/${name}/edit`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit LLMInferenceService' })).toBeVisible({
+      timeout: 20_000,
+    })
+
+    const topology = page.locator('#field-spec-prefill')
+    await expect(topology).toHaveValue('single')
+    await expect(page.locator('#field-spec-prefill-template')).toHaveCount(0)
+    await topology.selectOption('pd')
+    await expect(page.locator('#field-spec-prefill-template')).toBeVisible()
+    await expect(page.getByText('This edit changes controller-owned workloads')).toBeVisible()
+    await expect(page.getByText(/Single-node → Prefill\/Decode disaggregated/)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Validate and save' }).click()
+    await expect(page.getByText('Review and save')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: 'Clone as new service' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Recreate workloads and apply' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
+  } finally {
+    await request.delete(`${collection}/default/${name}`, { headers: { Authorization: `Bearer ${token}` } })
+  }
+})

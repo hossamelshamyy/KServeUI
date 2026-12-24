@@ -287,10 +287,10 @@ export function AcceleratorPicker({ namespace, value, onChange }: AcceleratorPic
               variant="ghost"
               size="sm"
               onClick={() => apply(existingAccelerator, 0)}
-              aria-label={`Remove ${existingAccelerator}`}
+              aria-label={`Remove accelerator ${existingAccelerator}`}
             >
               <Trash2 aria-hidden="true" />
-              Remove {existingAccelerator}
+              Remove accelerator
             </Button>
           )}
         </div>

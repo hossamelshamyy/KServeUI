@@ -8,6 +8,45 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.2] - 2026-12-24
+
+UI-only release targeting KServe v0.21.0.
+
+### Added
+
+- **Safe LLMInferenceService topology edits**: the normal workload form now has
+  an explicit **Workload topology** control (Single-node or Prefill/Decode
+  disaggregated). The bare `spec.prefill.replicas` field is gone from the
+  normal workload section; prefill replicas, pod template, worker template and
+  scaling fields appear only in Prefill/Decode mode.
+- **Prefill compatibility warnings** for CPU-only clusters, the CUDA default
+  prefill preset, missing templates/base configurations and extended-resource
+  requests that exceed cluster capacity or free resources.
+- **Topology transition guard**: editing an existing LLMInferenceService
+  between single-node and P/D (or adding/removing a multi-node worker) detects
+  the transition, explains that controller-owned Deployment selectors are
+  immutable, and replaces plain save with **Clone as new service** or
+  **Recreate workloads and apply**.
+- **Generic workload recreation endpoint**
+  `POST /api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}/recreate-workloads`:
+  dry-runs the edit with strict validation, verifies ownership of every
+  Deployment/StatefulSet/LeaderWorkerSet before deleting it, returns per-workload
+  warnings, and lets KServe recreate workloads with the correct selectors.
+- **Immutable-selector remediation**: Kubernetes immutable-selector errors are
+  explained with recovery actions on the detail page and Events tab.
+- **Clearable selections**: comboboxes have an inline clear button and
+  Backspace/Delete clearing; optional native selects have a **None** option and
+  keyboard clearing; accelerators have an explicit **Remove accelerator**
+  action.
+- **Placement and hardware editor**: new `GET /api/v1/cluster/placement`
+  endpoint returning nodes, node labels with observed values, taints and
+  allocatable resources. The form editor adds Node, GPU model, node-label rows
+  with key/value autocomplete and toleration rows from cluster taints for
+  InferenceService, LLMInferenceService and LLMInferenceServiceConfig.
+- **Version suffix support** across the Makefile, KServe fetch/generation
+  scripts, container build and release workflow, so UI-only releases such as
+  `0.21.0-ui.2` keep the KServe pin, schemas and KServe version at `v0.21.0`.
+
 ## [0.21.0] - 2026-12-24
 
 First release, targeting KServe v0.21.0. `VERSION` is `0.21.0`; the release
@@ -126,5 +165,6 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0-ui.2...HEAD
+[0.21.0-ui.2]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0...v0.21.0-ui.2
 [0.21.0]: https://github.com/kserve-ui/kserve-ui/releases/tag/v0.21.0

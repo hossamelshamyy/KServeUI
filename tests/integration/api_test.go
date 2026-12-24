@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -1017,6 +1018,325 @@ func TestAPI(t *testing.T) {
 		}
 
 		status, body = nobody.get("/api/v1/cluster/allocations")
+		assertStatus(t, status, body, http.StatusForbidden)
+	})
+
+	t.Run("placement reports node labels, taints and allocatable resources", func(t *testing.T) {
+		kubeClient, err := kubernetes.NewForConfig(cfg)
+		if err != nil {
+			t.Fatalf("admin typed client: %v", err)
+		}
+		ctx := context.Background()
+		node, err := kubeClient.CoreV1().Nodes().Create(ctx, &corev1.Node{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "placement-node",
+				Labels: map[string]string{
+					"kubernetes.io/hostname":     "placement-node",
+					"placement.example.com/zone": "zone-1",
+					"placement.example.com/kind": "cpu",
+				},
+			},
+			Spec: corev1.NodeSpec{
+				Taints: []corev1.Taint{{
+					Key: "placement-dedicated", Value: "ml", Effect: corev1.TaintEffectNoSchedule,
+				}},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create node: %v", err)
+		}
+		node.Status.Allocatable = corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("6"),
+			corev1.ResourceMemory: resource.MustParse("12Gi"),
+			"nvidia.com/gpu":      resource.MustParse("1"),
+		}
+		if _, err := kubeClient.CoreV1().Nodes().UpdateStatus(ctx, node, metav1.UpdateOptions{}); err != nil {
+			t.Fatalf("update node status: %v", err)
+		}
+
+		status, body := admin.get("/api/v1/cluster/placement")
+		if status != http.StatusOK {
+			t.Fatalf("placement status = %d, body = %s", status, body)
+		}
+		var placement struct {
+			Nodes []struct {
+				Name   string            `json:"name"`
+				Labels map[string]string `json:"labels"`
+				Taints []struct {
+					Key    string `json:"key"`
+					Value  string `json:"value"`
+					Effect string `json:"effect"`
+				} `json:"taints"`
+				CPU          int64            `json:"cpu"`
+				Memory       int64            `json:"memory"`
+				Accelerators map[string]int64 `json:"accelerators"`
+			} `json:"nodes"`
+			Labels []struct {
+				Key    string `json:"key"`
+				Values []struct {
+					Value string   `json:"value"`
+					Nodes []string `json:"nodes"`
+				} `json:"values"`
+			} `json:"labels"`
+			Taints []struct {
+				Key    string   `json:"key"`
+				Value  string   `json:"value"`
+				Effect string   `json:"effect"`
+				Nodes  []string `json:"nodes"`
+			} `json:"taints"`
+			Truncated bool `json:"truncated"`
+		}
+		if err := json.Unmarshal(body, &placement); err != nil {
+			t.Fatalf("decode placement: %v", err)
+		}
+		if placement.Truncated {
+			t.Error("placement should not be truncated for this test cluster")
+		}
+		var placementNode *struct {
+			Name   string            `json:"name"`
+			Labels map[string]string `json:"labels"`
+			Taints []struct {
+				Key    string `json:"key"`
+				Value  string `json:"value"`
+				Effect string `json:"effect"`
+			} `json:"taints"`
+			CPU          int64            `json:"cpu"`
+			Memory       int64            `json:"memory"`
+			Accelerators map[string]int64 `json:"accelerators"`
+		}
+		for i := range placement.Nodes {
+			if placement.Nodes[i].Name == "placement-node" {
+				placementNode = &placement.Nodes[i]
+				break
+			}
+		}
+		if placementNode == nil {
+			t.Fatalf("placement-node missing from placement nodes: %+v", placement.Nodes)
+		}
+		if placementNode.Labels["placement.example.com/zone"] != "zone-1" ||
+			placementNode.CPU != 6000 || placementNode.Memory != 12<<30 ||
+			placementNode.Accelerators["nvidia.com/gpu"] != 1 {
+			t.Errorf("placement-node = %+v", placementNode)
+		}
+		foundNodeTaint := false
+		for _, taint := range placementNode.Taints {
+			if taint.Key == "placement-dedicated" && taint.Value == "ml" && taint.Effect == "NoSchedule" {
+				foundNodeTaint = true
+			}
+		}
+		if !foundNodeTaint {
+			t.Errorf("placement-node taints = %+v, want placement-dedicated", placementNode.Taints)
+		}
+		foundLabel := false
+		for _, label := range placement.Labels {
+			if label.Key != "placement.example.com/zone" {
+				continue
+			}
+			for _, value := range label.Values {
+				if value.Value == "zone-1" && contains(value.Nodes, "placement-node") {
+					foundLabel = true
+				}
+			}
+		}
+		if !foundLabel {
+			t.Errorf("placement label aggregation misses zone-1: %+v", placement.Labels)
+		}
+		foundTaint := false
+		for _, taint := range placement.Taints {
+			if taint.Key == "placement-dedicated" && taint.Value == "ml" &&
+				taint.Effect == "NoSchedule" && contains(taint.Nodes, "placement-node") {
+				foundTaint = true
+			}
+		}
+		if !foundTaint {
+			t.Errorf("placement taint aggregation misses placement-dedicated: %+v", placement.Taints)
+		}
+
+		status, body = nobody.get("/api/v1/cluster/placement")
+		assertStatus(t, status, body, http.StatusForbidden)
+	})
+
+	t.Run("recreate-workloads updates and deletes only owned workloads", func(t *testing.T) {
+		kubeClient, err := kubernetes.NewForConfig(cfg)
+		if err != nil {
+			t.Fatalf("admin typed client: %v", err)
+		}
+		ctx := context.Background()
+		namespace := "recreate-ns"
+		if _, err := kubeClient.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
+			ObjectMeta: metav1.ObjectMeta{Name: namespace},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatalf("create namespace: %v", err)
+		}
+		target, err := kubeClient.CoreV1().ConfigMaps(namespace).Create(ctx, &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "target", Namespace: namespace},
+			Data:       map[string]string{"value": "old"},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create target configmap: %v", err)
+		}
+		controller := true
+		blockOwnerDeletion := true
+		ownedDeploy, err := kubeClient.AppsV1().Deployments(namespace).Create(ctx, &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "owned-deploy", Namespace: namespace,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "v1", Kind: "ConfigMap", Name: target.Name,
+					UID: target.UID, Controller: &controller, BlockOwnerDeletion: &blockOwnerDeletion,
+				}},
+			},
+			Spec: appsv1.DeploymentSpec{
+				Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "owned"}},
+				Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "owned"}},
+					Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "main", Image: "busybox"}}},
+				},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create owned deployment: %v", err)
+		}
+		_, err = kubeClient.AppsV1().Deployments(namespace).Create(ctx, &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{Name: "unowned-deploy", Namespace: namespace},
+			Spec: appsv1.DeploymentSpec{
+				Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "unowned"}},
+				Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "unowned"}},
+					Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "main", Image: "busybox"}}},
+				},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create unowned deployment: %v", err)
+		}
+
+		path := "/api/v1/resources/core/v1/configmaps/" + namespace + "/target/recreate-workloads"
+		desired := map[string]any{
+			"apiVersion": "v1",
+			"kind":       "ConfigMap",
+			"metadata": map[string]any{
+				"name": target.Name, "namespace": namespace, "resourceVersion": target.ResourceVersion,
+			},
+			"data": map[string]any{"value": "new"},
+		}
+		requestBody, _ := json.Marshal(map[string]any{"object": desired})
+		status, body := admin.post(path, requestBody)
+		if status != http.StatusOK {
+			t.Fatalf("recreate-workloads status = %d, body = %s", status, body)
+		}
+		var response struct {
+			Deleted []struct {
+				Kind string `json:"kind"`
+				Name string `json:"name"`
+			} `json:"deleted"`
+			Warnings []string `json:"warnings"`
+		}
+		if err := json.Unmarshal(body, &response); err != nil {
+			t.Fatalf("decode recreate response: %v", err)
+		}
+		if len(response.Warnings) != 0 {
+			t.Errorf("warnings = %+v, want none", response.Warnings)
+		}
+		if len(response.Deleted) != 1 || response.Deleted[0].Name != "owned-deploy" || response.Deleted[0].Kind != "Deployment" {
+			t.Errorf("deleted = %+v, want owned-deploy only", response.Deleted)
+		}
+		updatedTarget, err := kubeClient.CoreV1().ConfigMaps(namespace).Get(ctx, "target", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get updated target: %v", err)
+		}
+		if updatedTarget.Data["value"] != "new" {
+			t.Errorf("target data = %+v, want value=new", updatedTarget.Data)
+		}
+		if _, err := kubeClient.AppsV1().Deployments(namespace).Get(ctx, ownedDeploy.Name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Errorf("owned deployment should be deleted, err = %v", err)
+		}
+		if _, err := kubeClient.AppsV1().Deployments(namespace).Get(ctx, "unowned-deploy", metav1.GetOptions{}); err != nil {
+			t.Errorf("unowned deployment should remain: %v", err)
+		}
+
+		// Invalid desired object: nothing is updated or deleted.
+		keptDeploy, err := kubeClient.AppsV1().Deployments(namespace).Create(ctx, &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "kept-deploy", Namespace: namespace,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "v1", Kind: "ConfigMap", Name: target.Name,
+					UID: target.UID, Controller: &controller,
+				}},
+			},
+			Spec: appsv1.DeploymentSpec{
+				Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "kept"}},
+				Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "kept"}},
+					Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "main", Image: "busybox"}}},
+				},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create kept deployment: %v", err)
+		}
+		invalidDesired := map[string]any{
+			"apiVersion": "v1",
+			"kind":       "ConfigMap",
+			"metadata": map[string]any{
+				"name": target.Name, "namespace": namespace, "resourceVersion": updatedTarget.ResourceVersion,
+			},
+			"data": map[string]any{"bad": 123},
+		}
+		invalidBody, _ := json.Marshal(map[string]any{"object": invalidDesired})
+		status, body = admin.post(path, invalidBody)
+		if status == http.StatusOK {
+			t.Fatalf("invalid desired object should fail, body = %s", body)
+		}
+		stillTarget, err := kubeClient.CoreV1().ConfigMaps(namespace).Get(ctx, "target", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get target after invalid update: %v", err)
+		}
+		if stillTarget.Data["value"] != "new" {
+			t.Errorf("invalid update changed target: %+v", stillTarget.Data)
+		}
+		if _, err := kubeClient.AppsV1().Deployments(namespace).Get(ctx, keptDeploy.Name, metav1.GetOptions{}); err != nil {
+			t.Errorf("invalid update deleted kept deployment: %v", err)
+		}
+
+		// Explicitly naming a workload that is not owned is rejected before
+		// updating or deleting anything.
+		secondTarget, err := kubeClient.CoreV1().ConfigMaps(namespace).Create(ctx, &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "second", Namespace: namespace},
+			Data:       map[string]string{"value": "old"},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("create second target: %v", err)
+		}
+		secondDesired := map[string]any{
+			"apiVersion": "v1",
+			"kind":       "ConfigMap",
+			"metadata": map[string]any{
+				"name": secondTarget.Name, "namespace": namespace, "resourceVersion": secondTarget.ResourceVersion,
+			},
+			"data": map[string]any{"value": "new"},
+		}
+		unownedBody, _ := json.Marshal(map[string]any{
+			"object": secondDesired,
+			"workloads": []map[string]string{{
+				"group": "apps", "version": "v1", "resource": "deployments", "name": "unowned-deploy",
+			}},
+		})
+		status, body = admin.post("/api/v1/resources/core/v1/configmaps/"+namespace+"/second/recreate-workloads", unownedBody)
+		if status != http.StatusConflict {
+			t.Fatalf("unowned workload status = %d, body = %s; want 409", status, body)
+		}
+		unchanged, err := kubeClient.CoreV1().ConfigMaps(namespace).Get(ctx, "second", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get second target: %v", err)
+		}
+		if unchanged.Data["value"] != "old" {
+			t.Errorf("unowned workload request updated target: %+v", unchanged.Data)
+		}
+		if _, err := kubeClient.AppsV1().Deployments(namespace).Get(ctx, "unowned-deploy", metav1.GetOptions{}); err != nil {
+			t.Errorf("unowned deployment was deleted: %v", err)
+		}
+
+		status, body = nobody.post(path, requestBody)
 		assertStatus(t, status, body, http.StatusForbidden)
 	})
 

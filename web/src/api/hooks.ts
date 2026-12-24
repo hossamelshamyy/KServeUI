@@ -16,6 +16,7 @@ import type {
   KubeResource,
   OpenAPISchema,
   OwnedResources,
+  Placement,
   PrometheusResponse,
   Quotas,
   ReferenceResult,
@@ -233,6 +234,15 @@ export function useAllocations(enabled = true) {
     queryKey: ['allocations'] as const,
     queryFn: () => api.get<Allocations>('/cluster/allocations'),
     staleTime: 15_000,
+    enabled,
+  })
+}
+
+export function usePlacement(enabled = true) {
+  return useQuery({
+    queryKey: ['placement'] as const,
+    queryFn: () => api.get<Placement>('/cluster/placement'),
+    staleTime: 60_000,
     enabled,
   })
 }

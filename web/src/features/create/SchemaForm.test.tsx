@@ -236,4 +236,45 @@ describe('SchemaForm', () => {
     await user.keyboard('{Enter}')
     expect((values().metadata as JsonObject).namespace).toBe('custom-ns')
   })
+  it('switches LLMInferenceService topology and shows prefill fields only in P/D mode', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.includes('/resources/core/v1/namespaces')) {
+        return new Response(JSON.stringify({ items: [{ metadata: { name: 'default' } }] }), {
+          status: 200,
+        })
+      }
+      return new Response('{}', { status: 404 })
+    })
+    const user = userEvent.setup()
+    withQuery(
+      <Harness
+        kind="LLMInferenceService"
+        schemaFile="llminferenceservices.v1alpha2.json"
+        activeSectionIds={['workload', 'prefill']}
+        initial={{
+          metadata: { name: 'llm', namespace: 'default' },
+          spec: { model: { uri: 'hf://demo' }, replicas: 1 },
+        }}
+      />,
+    )
+    const topology = screen.getByLabelText('Workload topology')
+    expect(topology).toHaveValue('single')
+    expect(screen.queryByLabelText('Prefill pod template')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Prefill replicas')).not.toBeInTheDocument()
+
+    await user.selectOptions(topology, 'pd')
+    expect((values().spec as JsonObject).prefill).toEqual({})
+    expect(screen.getByLabelText('Prefill pod template')).toBeInTheDocument()
+    expect(screen.getByLabelText('Prefill replicas')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Prefill replicas'), { target: { value: '2' } })
+    expect((values().spec as JsonObject).prefill).toEqual({ replicas: 2 })
+    expect((values().spec as JsonObject).replicas).toBe(1)
+
+    await user.selectOptions(topology, 'single')
+    expect((values().spec as JsonObject).prefill).toBeUndefined()
+    expect(screen.queryByLabelText('Prefill pod template')).not.toBeInTheDocument()
+    expect((values().spec as JsonObject).replicas).toBe(1)
+  })
 })

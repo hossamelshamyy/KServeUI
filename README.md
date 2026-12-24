@@ -24,6 +24,16 @@ Kubernetes RBAC applies unchanged.
   memory and accelerators requested for each model, per namespace and against
   ResourceQuotas. When the user cannot list pods or nodes it shows estimates
   from the model specs and explains which permission is missing.
+- **Safe workload topology edits**: LLMInferenceService has an explicit
+  Single-node / Prefill-Decode topology control with prefill compatibility
+  warnings, transition detection and **Clone as new service** or **Recreate
+  workloads and apply** actions. Immutable-selector errors from controller
+  workloads are explained with recovery actions instead of only a raw status
+  message.
+- **Placement and hardware requirements**: choose a node, GPU model, node
+  labels and tolerations from live cluster suggestions in InferenceService and
+  LLMInferenceService forms, including the prefill workload. Optional dropdown
+  and combobox values can be cleared back to empty.
 - **Autocomplete** in the namespace filter, every resource namespace field and
   every dynamic reference field (gateways, service accounts, model formats,
   runtimes, configuration, secrets and the rest), with keyboard navigation and
@@ -71,9 +81,10 @@ Kubernetes RBAC applies unchanged.
 
 The KServe UI version matches the KServe version it is built from.
 
-| KServe UI | KServe   |
-| --------- | -------- |
-| `0.21.x`  | `0.21.x` |
+| KServe UI      | KServe   |
+| -------------- | -------- |
+| `0.21.0-ui.2`  | `0.21.0` |
+| `0.21.x`       | `0.21.x` |
 
 ## Quick start
 

@@ -41,7 +41,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract the version
         id: version
-        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          value="${GITHUB_REF_NAME#v}"
+          base="${value%%-*}"
+          echo "value=${value}" >> "$GITHUB_OUTPUT"
+          echo "kserve_version=v${base}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v5
         with:
@@ -59,7 +63,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.version.outputs.value }}
-            KSERVE_VERSION=v${{ steps.version.outputs.value }}
+            KSERVE_VERSION=${{ steps.version.outputs.kserve_version }}
       - uses: sigstore/cosign-installer@v3
       - name: Sign the image digest
         run: cosign sign --yes ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
@@ -89,7 +93,8 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           version="${REF_NAME#v}"
-          sed -i "s/^version:.*/version: ${version}/; s/^appVersion:.*/appVersion: \"${version}\"/" config/helm/kserve-ui/Chart.yaml
+          base="${version%%-*}"
+          sed -i "s/^version:.*/version: ${version}/; s/^appVersion:.*/appVersion: \"${base}\"/" config/helm/kserve-ui/Chart.yaml
           helm package config/helm/kserve-ui --destination dist
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
           helm push "dist/kserve-ui-${version}.tgz" "oci://ghcr.io/${{ github.repository }}/charts"

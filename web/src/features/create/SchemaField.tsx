@@ -9,7 +9,7 @@ import { Skeleton } from '@/design-system/ui/alert'
 import { Button } from '@/design-system/ui/button'
 import { Combobox, type ComboboxOption } from '@/design-system/ui/combobox'
 import { Input, Label, Select, Textarea } from '@/design-system/ui/input'
-import type { FieldOverlay, Overlay } from '@/lib/overlays'
+import { visibleWhenMatches, type FieldOverlay, type Overlay } from '@/lib/overlays'
 import {
   dotPath,
   getAtPath,
@@ -24,6 +24,7 @@ import {
 } from '@/lib/schemaPath'
 import { cn } from '@/lib/utils'
 import { AcceleratorPicker } from '@/features/capacity/AcceleratorPicker'
+import { PlacementEditor } from '@/features/capacity/PlacementEditor'
 
 export interface SchemaFieldProps {
   schema: JsonObject
@@ -291,6 +292,7 @@ function ReferenceField({
   namespace,
   invalid,
   describedBy,
+  clearable,
 }: {
   id: string
   referenceId: string
@@ -300,6 +302,7 @@ function ReferenceField({
   namespace: string
   invalid?: boolean
   describedBy?: string
+  clearable?: boolean
 }) {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -376,6 +379,8 @@ function ReferenceField({
       emptyMessage="No matching options."
       loading={serverSearch && query.isFetching}
       onSearchChange={(next) => setSearch(next)}
+      clearable={clearable}
+      clearLabel={label}
       aria-invalid={invalid}
       aria-describedby={describedBy}
     />
@@ -383,7 +388,13 @@ function ReferenceField({
 }
 
 function isWideSchema(schema: JsonObject, field: FieldOverlay | undefined): boolean {
-  if (field?.widget === 'json' || field?.widget === 'accelerator' || field?.widget === 'textarea') {
+  if (
+    field?.widget === 'json' ||
+    field?.widget === 'accelerator' ||
+    field?.widget === 'textarea' ||
+    field?.widget === 'topology' ||
+    field?.widget === 'placement'
+  ) {
     return true
   }
   const type = schemaType(schema)
@@ -443,6 +454,52 @@ function ObjectProperties({
   )
 }
 
+function TopologyField({
+  id,
+  label,
+  help,
+  messages,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  help?: string
+  messages: string[]
+  value: unknown
+  onChange: (value: Record<string, unknown> | undefined) => void
+}) {
+  const mode = value !== undefined && value !== null ? 'pd' : 'single'
+  const lastPrefill = useRef<Record<string, unknown> | undefined>(
+    isJsonObject(value) ? value : undefined,
+  )
+  if (isJsonObject(value)) {
+    lastPrefill.current = value
+  }
+  return (
+    <FieldShell id={id} label={label} help={help} messages={messages} htmlFor={id}>
+      <Select
+        id={id}
+        value={mode}
+        onChange={(event) => {
+          if (event.target.value === 'single') {
+            onChange(undefined)
+            return
+          }
+          const stored = lastPrefill.current
+          const next = isJsonObject(stored)
+            ? (JSON.parse(JSON.stringify(stored)) as Record<string, unknown>)
+            : {}
+          onChange(next)
+        }}
+      >
+        <option value="single">Single-node (prefill and decode in one workload)</option>
+        <option value="pd">Prefill/Decode disaggregated</option>
+      </Select>
+    </FieldShell>
+  )
+}
+
 export function SchemaField(props: SchemaFieldProps) {
   const {
     schema,
@@ -460,7 +517,7 @@ export function SchemaField(props: SchemaFieldProps) {
   } = props
   const overlayKey = overlayPath(path)
   const fieldOverlay = overlay?.fields[overlayKey]
-  if (fieldOverlay?.hidden) {
+  if (fieldOverlay?.hidden || !visibleWhenMatches(fieldOverlay?.visibleWhen, root)) {
     return null
   }
 
@@ -509,6 +566,51 @@ export function SchemaField(props: SchemaFieldProps) {
     )
   }
 
+  if (widget === 'placement') {
+    const targetPath = (fieldOverlay?.targetPath ?? dotPath(path.slice(0, -1)))
+      .split('.')
+      .filter((segment) => segment !== '')
+    const targetValue = getAtPath(root, targetPath)
+    const targetObject = isJsonObject(targetValue) ? targetValue : {}
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-semibold">{label}</p>
+        {help && <p className="text-xs text-neutral-dark">{help}</p>}
+        <PlacementEditor target={targetObject} onChange={(next) => setAt(targetPath, next)} />
+        {messages.length > 0 && (
+          <ul id={errorId} className="text-xs text-danger">
+            {messages.map((message, index) => (
+              <li key={index}>{message}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )
+  }
+
+  if (widget === 'topology') {
+    const targetPath = (fieldOverlay?.targetPath ?? overlayKey)
+      .split('.')
+      .filter((segment) => segment !== '')
+    const targetValue = getAtPath(root, targetPath)
+    return (
+      <TopologyField
+        id={id}
+        label={label}
+        help={help}
+        messages={messages}
+        value={targetValue}
+        onChange={(next) => {
+          if (next === undefined) {
+            removeAt(targetPath)
+          } else {
+            setAt(targetPath, next)
+          }
+        }}
+      />
+    )
+  }
+
   if (widget === 'reference') {
     const referenceId = fieldOverlay?.reference ?? name
     return (
@@ -530,6 +632,7 @@ export function SchemaField(props: SchemaFieldProps) {
           namespace={namespace}
           invalid={invalid}
           describedBy={describedBy}
+          clearable={!required}
         />
       </FieldShell>
     )
@@ -845,6 +948,8 @@ export function SchemaField(props: SchemaFieldProps) {
               }
             }}
             placeholder="Select or type…"
+            clearable={!required}
+            clearLabel={label}
             aria-invalid={invalid}
             aria-describedby={describedBy}
           />
@@ -876,8 +981,14 @@ export function SchemaField(props: SchemaFieldProps) {
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           className="w-full"
+          onKeyDown={(event) => {
+            if (!required && (event.key === 'Backspace' || event.key === 'Delete')) {
+              event.preventDefault()
+              setValue(undefined)
+            }
+          }}
         >
-          <option value="">Select…</option>
+          <option value="">{required ? 'Select…' : 'None'}</option>
           {options.map((option) => (
             <option key={String(option)} value={String(option)}>
               {String(option)}

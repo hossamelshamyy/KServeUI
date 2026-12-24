@@ -117,4 +117,21 @@ describe('AcceleratorPicker', () => {
     expect(await screen.findByText(/Only 3 of nvidia\.com\/gpu are free/)).toBeInTheDocument()
     expect(screen.getByText(/allows at most 3 more nvidia\.com\/gpu/)).toBeInTheDocument()
   })
+  it('removes an accelerator from the resource requirements', async () => {
+    mockApi()
+    renderWithQuery(<Harness />)
+    await screen.findByText('nvidia.com/gpu')
+    fireEvent.change(screen.getByLabelText('nvidia.com/gpu count'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Set in resources' }))
+    await screen.findByRole('button', { name: 'Remove accelerator nvidia.com/gpu' })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove accelerator nvidia.com/gpu' }))
+    await waitFor(() => {
+      const value = JSON.parse(screen.getByTestId('value').textContent ?? '{}') as {
+        limits?: Record<string, string>
+        requests?: Record<string, string>
+      }
+      expect(value.limits).toEqual({ cpu: '2' })
+      expect(value.requests).toBeUndefined()
+    })
+  })
 })

@@ -14,7 +14,7 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY schemas ./schemas
-ARG VERSION=0.21.0
+ARG VERSION=0.21.0-ui.2
 ARG KSERVE_VERSION=v0.21.0
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-X github.com/kserve-ui/kserve-ui/internal/version.Version=${VERSION} -X github.com/kserve-ui/kserve-ui/internal/version.KServeVersion=${KSERVE_VERSION}" \

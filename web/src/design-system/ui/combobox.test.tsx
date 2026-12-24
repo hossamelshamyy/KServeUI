@@ -39,6 +39,7 @@ function Harness({
         value={value}
         options={emptyOptions ? [] : options}
         commitOnChange={commitOnChange}
+        clearLabel="Fruit"
         loading={loading}
         onSearchChange={onSearchChange}
         onChange={(next) => {
@@ -155,5 +156,24 @@ describe('Combobox', () => {
     const { container } = render(<Harness />)
     await user.click(screen.getByRole('combobox', { name: 'Fruit' }))
     await expectNoA11yViolations(container)
+  })
+  it('clears the selected value with the clear button and keyboard', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="banana" commitOnChange={false} />)
+    const input = screen.getByRole('combobox', { name: 'Fruit' })
+    expect(input).toHaveValue('Banana')
+    await user.click(screen.getByRole('button', { name: 'Clear Fruit' }))
+    expect(screen.getByTestId('value')).toHaveTextContent('')
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
+    expect(screen.getByTestId('changes')).toHaveTextContent('[""]')
+
+    await user.click(input)
+    await user.click(screen.getByRole('option', { name: /^Apple/ }))
+    expect(screen.getByTestId('value')).toHaveTextContent('apple')
+    await user.clear(input)
+    await user.keyboard('{Backspace}')
+    expect(screen.getByTestId('value')).toHaveTextContent('')
+    expect(input).toHaveValue('')
   })
 })

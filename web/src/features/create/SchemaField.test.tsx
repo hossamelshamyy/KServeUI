@@ -173,6 +173,8 @@ describe('SchemaField', () => {
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'xgboost' }))
     expect(values().spec).toEqual({ field: 'xgboost' })
+    await user.click(screen.getByRole('button', { name: 'Clear Model format' }))
+    expect(values().spec).toEqual({})
 
     unmount()
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -254,5 +256,34 @@ describe('SchemaField', () => {
     await waitFor(() => expect(calls.some((url) => url.includes('search=be'))).toBe(true))
     await user.click(screen.getByRole('option', { name: 'beta' }))
     expect(values().spec).toEqual({ field: 'beta' })
+  })
+  it('clears enum selections with None, keyboard and the combobox clear button', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <Harness
+        schema={{ type: 'string', enum: ['sklearn', 'xgboost'] }}
+        initial={{ spec: { field: 'sklearn' } }}
+      />,
+    )
+    const select = screen.getByLabelText('Field')
+    expect(screen.getByRole('option', { name: 'None' })).toBeInTheDocument()
+    await user.selectOptions(select, '')
+    expect(values().spec).toEqual({})
+    await user.selectOptions(select, 'xgboost')
+    expect(values().spec).toEqual({ field: 'xgboost' })
+    select.focus()
+    await user.keyboard('{Backspace}')
+    expect(values().spec).toEqual({})
+    unmount()
+
+    const longEnum = Array.from({ length: 9 }, (_, index) => `option-${index + 1}`)
+    render(
+      <Harness
+        schema={{ type: 'string', enum: longEnum }}
+        initial={{ spec: { field: 'option-2' } }}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Clear Field' }))
+    expect(values().spec).toEqual({})
   })
 })

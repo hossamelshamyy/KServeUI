@@ -8,12 +8,13 @@
 # from this checkout instead.
 #
 # Usage: hack/fetch-kserve.sh [ref] [dest]
-#   ref   defaults to v$(cat VERSION)
+#   ref   defaults to the pinned KServe tag (the base version in VERSION)
 #   dest  defaults to .cache/kserve/<ref>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ref="${1:-v$(tr -d '[:space:]' < VERSION)}"
+version="$(tr -d '[:space:]' < VERSION)"
+ref="${1:-v${version%%-*}}"
 dest="${2:-.cache/kserve/$ref}"
 repo="https://github.com/kserve/kserve.git"
 

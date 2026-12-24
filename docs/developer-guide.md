@@ -85,6 +85,20 @@ interpreter supports the keywords present in the KServe CRDs (`type`,
 `minProperties`/`maxProperties`). CEL rules (`x-kubernetes-validations`) are
 enforced by the API server during the dry-run validation.
 
+## Controller-owned workload transitions
+
+Some edits force KServe to recreate controller-owned workloads because their
+selectors are immutable. The transition rules live in
+`web/src/lib/transitions.ts`; detected transitions never use a plain update.
+The form offers cloning with the edited object or calls
+`POST /api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}/recreate-workloads`,
+which dry-runs the edit, verifies ownership of the affected workloads and
+returns per-workload warnings. `web/src/lib/kubeErrors.ts` classifies
+immutable-selector errors for the detail page and events view.
+
+Placement autocomplete comes from `GET /api/v1/cluster/placement` and is used
+by `web/src/features/capacity/PlacementEditor.tsx`.
+
 ## Working with KServe specs
 
 The KServe source code is the specification. It is read from the checkout of

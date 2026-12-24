@@ -533,6 +533,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cluster/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scheduling suggestions from cluster nodes
+         * @description Node labels with the values observed across the cluster, taints with
+         *     their effects and nodes, and per-node allocatable CPU, memory and
+         *     extended resources. Large label sets are capped and reported with
+         *     `truncated`. Requires list permission on nodes (the API server's 403
+         *     is passed through).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Placement suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Placement"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                default: components["responses"]["KubernetesError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/namespaces/{namespace}/quotas": {
         parameters: {
             query?: never;
@@ -1113,6 +1158,72 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/resources/{group}/{version}/{resource}/{namespace}/{name}/recreate-workloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description API group, for example `serving.kserve.io`. Use `core` for the core API group. */
+                group: components["parameters"]["group"];
+                /** @description API version, for example `v1beta1`. */
+                version: components["parameters"]["version"];
+                resource: string;
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update a resource and recreate its controller-owned workloads
+         * @description Applies an edit to a resource after a dry-run with strict field
+         *     validation, then deletes the controller-owned Deployments,
+         *     StatefulSets and/or LeaderWorkerSets that must be recreated because
+         *     their immutable fields changed. Workloads are verified to be owned by
+         *     the edited object before deletion. Every request uses the user's token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description API group, for example `serving.kserve.io`. Use `core` for the core API group. */
+                    group: components["parameters"]["group"];
+                    /** @description API version, for example `v1beta1`. */
+                    version: components["parameters"]["version"];
+                    resource: string;
+                    namespace: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RecreateWorkloadsRequest"];
+                };
+            };
+            responses: {
+                /** @description The updated object, deleted workloads and any warnings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecreateWorkloadsResponse"];
+                    };
+                };
+                400: components["responses"]["KubernetesError"];
+                401: components["responses"]["Unauthorized"];
+                default: components["responses"]["KubernetesError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watch": {
         parameters: {
             query?: never;
@@ -1458,6 +1569,68 @@ export interface components {
             accelerators?: {
                 [key: string]: number;
             };
+        };
+        Placement: {
+            nodes: components["schemas"]["PlacementNode"][];
+            labels: components["schemas"]["PlacementLabel"][];
+            taints: components["schemas"]["PlacementTaintValue"][];
+            truncated?: boolean;
+        };
+        PlacementNode: {
+            name: string;
+            labels: {
+                [key: string]: string;
+            };
+            taints: components["schemas"]["PlacementTaint"][];
+            /** @description Millicores */
+            cpu: number;
+            /** @description Bytes */
+            memory: number;
+            accelerators?: {
+                [key: string]: number;
+            };
+        };
+        PlacementTaint: {
+            key: string;
+            value?: string;
+            effect: string;
+        };
+        PlacementLabel: {
+            key: string;
+            values: {
+                value: string;
+                nodes: string[];
+            }[];
+        };
+        PlacementTaintValue: {
+            key: string;
+            value?: string;
+            effect: string;
+            nodes: string[];
+        };
+        RecreateWorkloadRef: {
+            group: string;
+            version: string;
+            resource: string;
+            name: string;
+        };
+        RecreateWorkloadsRequest: {
+            object: components["schemas"]["Resource"];
+            /** @description Optional explicit workloads; when omitted owned workloads are discovered. */
+            workloads?: components["schemas"]["RecreateWorkloadRef"][];
+        };
+        RecreatedWorkload: {
+            group: string;
+            version: string;
+            resource: string;
+            kind: string;
+            namespace: string;
+            name: string;
+        };
+        RecreateWorkloadsResponse: {
+            object: components["schemas"]["Resource"];
+            deleted: components["schemas"]["RecreatedWorkload"][];
+            warnings?: string[];
         };
         CapacityTaint: {
             key: string;
