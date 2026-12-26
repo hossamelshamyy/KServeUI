@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
-	"github.com/kserve-ui/kserve-ui/internal/references"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/references"
 )
 
 // handleReference resolves the options of a dynamic reference field.

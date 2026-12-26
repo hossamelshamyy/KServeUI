@@ -3,9 +3,9 @@
 ## Where to get help
 
 - **Questions, ideas and show-and-tell:** start a
-  [Discussion](https://github.com/kserve-ui/kserve-ui/discussions).
+  [Discussion](https://github.com/hossamelshamyy/KServeUI/discussions).
 - **Bugs and feature requests:** open an
-  [issue](https://github.com/kserve-ui/kserve-ui/issues/new/choose). The forms
+  [issue](https://github.com/hossamelshamyy/KServeUI/issues/new/choose). The forms
   ask for the information we need: UI version, KServe version, Kubernetes
   version, deployment mode and browser.
 - **Trouble with KServe itself:** see the

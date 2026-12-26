@@ -10,7 +10,8 @@ is built from KServe `0.21.x`.
 
 ## [0.21.0-ui.2] - 2026-12-24
 
-UI-only release targeting KServe v0.21.0.
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
 
 ### Added
 
@@ -165,6 +166,6 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0-ui.2...HEAD
-[0.21.0-ui.2]: https://github.com/kserve-ui/kserve-ui/compare/v0.21.0...v0.21.0-ui.2
-[0.21.0]: https://github.com/kserve-ui/kserve-ui/releases/tag/v0.21.0
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...HEAD
+[0.21.0-ui.2]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0...v0.21.0-ui.2
+[0.21.0]: https://github.com/hossamelshamyy/KServeUI/releases/tag/v0.21.0

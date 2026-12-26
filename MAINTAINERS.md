@@ -7,7 +7,7 @@ settings. Roles and responsibilities are described in [GOVERNANCE.md](GOVERNANCE
 
 This project is being founded. The maintainers are the people with write access
 to the repository and are listed in
-[`.github/CODEOWNERS`](.github/CODEOWNERS) through the `@kserve-ui/maintainers`
+[`.github/CODEOWNERS`](.github/CODEOWNERS) through the `@hossamelshamyy`
 team.
 
 | Name | GitHub | Areas |

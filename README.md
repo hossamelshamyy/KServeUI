@@ -1,8 +1,13 @@
 # KServe UI
 
-[![CI](https://github.com/kserve-ui/kserve-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/kserve-ui/kserve-ui/actions/workflows/ci.yml)
+[![CI](https://github.com/hossamelshamyy/KServeUI/actions/workflows/ci.yml/badge.svg)](https://github.com/hossamelshamyy/KServeUI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3371e3.svg)](LICENSE)
 [![KServe](https://img.shields.io/badge/KServe-0.21-3371e3.svg)](https://github.com/kserve/kserve/tree/release-0.21)
+[![Status: Beta](https://img.shields.io/badge/status-beta-orange.svg)](#beta-status)
+
+> **Beta status:** KServe UI is currently beta software. Interfaces, charts and
+> behaviour may change between releases; please report issues and avoid
+> relying on it as the only way to manage production clusters.
 
 KServe UI is a web interface for creating, maintaining and scaling
 [KServe](https://kserve.github.io/website/) resources: `InferenceService`,
@@ -98,7 +103,7 @@ Prerequisites:
 - `kubectl` and `helm`
 
 ```bash
-git clone https://github.com/kserve-ui/kserve-ui.git
+git clone https://github.com/hossamelshamyy/KServeUI.git
 cd kserve-ui
 make dev
 ```
@@ -122,7 +127,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/kserve-ui/kserve-ui/charts/kserve-ui --version 0.21.0 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.2 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```

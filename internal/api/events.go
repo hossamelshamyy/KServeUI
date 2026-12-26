@@ -9,7 +9,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
 
 // handleEvents lists events in a namespace, optionally filtered by involved

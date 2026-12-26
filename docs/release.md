@@ -56,13 +56,14 @@ KServe pre-release tags (`-rc`) are ignored.
 
 4. The `release` workflow runs on the tag:
    - runs `make verify` again,
-   - builds multi-arch images (`linux/amd64`, `linux/arm64`) and pushes
-     `ghcr.io/<owner>/kserve-ui:X.Y.Z`,
+   - builds multi-arch images (`linux/amd64`, `linux/arm64`) and pushes the
+     lower-cased repository path, for example
+     `ghcr.io/hossamelshamyy/kserveui:0.21.0-ui.2`,
    - packages the Helm chart and pushes it to
-     `oci://ghcr.io/<owner>/kserve-ui/charts/kserve-ui`,
-   - generates and attaches an SBOM, signs the image digest with cosign
-     (keyless),
-   - publishes a GitHub Release with the changelog section for the version.
+     `oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui`,
+   - builds linux/amd64 and linux/arm64 archives, checksums, the chart package
+     and an SBOM, signs the image digest with cosign (keyless),
+   - publishes a GitHub Release with the changelog section and those artifacts.
 
 ## Release checklist
 
@@ -72,3 +73,4 @@ KServe pre-release tags (`-rc`) are ignored.
 - [ ] `e2e` workflow passes against KServe `vX.Y.Z` on kind.
 - [ ] README compatibility table mentions the release.
 - [ ] The release notes contain the changelog section and the image and chart co-ordinates.
+- [ ] Repository description and README identify the release as beta software.

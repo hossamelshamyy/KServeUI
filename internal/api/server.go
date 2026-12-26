@@ -21,11 +21,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
-	"github.com/kserve-ui/kserve-ui/internal/catalog"
-	"github.com/kserve-ui/kserve-ui/internal/kube"
-	"github.com/kserve-ui/kserve-ui/internal/references"
-	"github.com/kserve-ui/kserve-ui/internal/version"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/catalog"
+	"github.com/hossamelshamyy/KServeUI/internal/kube"
+	"github.com/hossamelshamyy/KServeUI/internal/references"
+	"github.com/hossamelshamyy/KServeUI/internal/version"
 )
 
 const (

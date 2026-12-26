@@ -19,7 +19,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
 
 //go:embed registry.yaml

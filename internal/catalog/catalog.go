@@ -15,7 +15,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/kserve-ui/kserve-ui/schemas"
+	"github.com/hossamelshamyy/KServeUI/schemas"
 )
 
 //go:embed catalog.yaml

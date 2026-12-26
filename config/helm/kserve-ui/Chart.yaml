@@ -1,12 +1,12 @@
 apiVersion: v2
 name: kserve-ui
-description: Web interface for creating, maintaining and scaling KServe resources
+description: Beta web interface for creating, maintaining and scaling KServe resources
 type: application
 version: 0.21.0-ui.2
 appVersion: "0.21.0"
-home: https://github.com/kserve-ui/kserve-ui
+home: https://github.com/hossamelshamyy/KServeUI
 sources:
-  - https://github.com/kserve-ui/kserve-ui
+  - https://github.com/hossamelshamyy/KServeUI
 keywords:
   - kserve
   - kubernetes

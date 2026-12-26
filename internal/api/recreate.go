@@ -17,7 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
 
 type recreateWorkloadRef struct {

@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Questions and ideas
-    url: https://github.com/kserve-ui/kserve-ui/discussions
+    url: https://github.com/hossamelshamyy/KServeUI/discussions
     about: Ask questions and discuss ideas with the community.
   - name: Report a security vulnerability
-    url: https://github.com/kserve-ui/kserve-ui/security/advisories/new
+    url: https://github.com/hossamelshamyy/KServeUI/security/advisories/new
     about: Please report vulnerabilities privately, never as a public issue.

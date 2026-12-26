@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/kserve-ui/kserve-ui
+  repository: ghcr.io/hossamelshamyy/kserveui
   tag: ""
   pullPolicy: IfNotPresent
 

@@ -16,8 +16,8 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	"github.com/kserve-ui/kserve-ui/internal/api"
-	"github.com/kserve-ui/kserve-ui/internal/version"
+	"github.com/hossamelshamyy/KServeUI/internal/api"
+	"github.com/hossamelshamyy/KServeUI/internal/version"
 )
 
 // TestLogsProxy runs the logs endpoint against a fake API server that serves

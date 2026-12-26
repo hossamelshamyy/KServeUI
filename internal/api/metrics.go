@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
 
 const (

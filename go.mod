@@ -1,4 +1,4 @@
-module github.com/kserve-ui/kserve-ui
+module github.com/hossamelshamyy/KServeUI
 
 go 1.26.8
 

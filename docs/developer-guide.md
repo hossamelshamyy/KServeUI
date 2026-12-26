@@ -15,7 +15,7 @@
 ## Getting started
 
 ```bash
-git clone https://github.com/kserve-ui/kserve-ui.git
+git clone https://github.com/hossamelshamyy/KServeUI.git
 cd kserve-ui
 make help       # list targets
 make verify     # everything CI checks
@@ -25,7 +25,7 @@ make dev        # build web app and start the backend on :8080
 For iterative frontend work start the backend and Vite separately:
 
 ```bash
-go run -ldflags "-X github.com/kserve-ui/kserve-ui/internal/version.Version=0.21.0" ./cmd/kserve-ui
+go run -ldflags "-X github.com/hossamelshamyy/KServeUI/internal/version.Version=0.21.0" ./cmd/kserve-ui
 npm --prefix web run dev
 ```
 

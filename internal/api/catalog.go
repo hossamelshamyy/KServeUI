@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
-	catalogpkg "github.com/kserve-ui/kserve-ui/internal/catalog"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
+	catalogpkg "github.com/hossamelshamyy/KServeUI/internal/catalog"
 )
 
 // handleCatalog returns the embedded resource catalog. It needs no token:

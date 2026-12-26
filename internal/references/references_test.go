@@ -14,7 +14,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	metadatafake "k8s.io/client-go/metadata/fake"
 
-	"github.com/kserve-ui/kserve-ui/internal/auth"
+	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
 
 func TestRegistryLoads(t *testing.T) {

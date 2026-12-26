@@ -16,7 +16,7 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	"github.com/kserve-ui/kserve-ui/internal/version"
+	"github.com/hossamelshamyy/KServeUI/internal/version"
 )
 
 func testOptions(webDir string) Options {

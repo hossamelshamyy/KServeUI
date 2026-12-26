@@ -16,7 +16,7 @@ not supported.
 discussions or pull requests.**
 
 Report them privately through
-[GitHub Security Advisories](https://github.com/kserve-ui/kserve-ui/security/advisories/new).
+[GitHub Security Advisories](https://github.com/hossamelshamyy/KServeUI/security/advisories/new).
 If you cannot use GitHub, contact the maintainers listed in
 [MAINTAINERS.md](MAINTAINERS.md).
 

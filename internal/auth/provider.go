@@ -18,7 +18,7 @@ import (
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 
-	"github.com/kserve-ui/kserve-ui/internal/kube"
+	"github.com/hossamelshamyy/KServeUI/internal/kube"
 )
 
 // UserClients are the Kubernetes clients for one user token. Dynamic and

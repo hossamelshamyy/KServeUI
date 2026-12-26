@@ -25,7 +25,50 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install golangci-lint
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+      - name: Install envtest
+        run: |
+          go install sigs.k8s.io/controller-runtime/tools/setup-envtest@latest
+          echo "KUBEBUILDER_ASSETS=$(setup-envtest use 1.36.2 -p path)" >> "$GITHUB_ENV"
       - run: make verify
+
+  binaries:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build release archives
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
+          npm ci --prefix web
+          npm run build --prefix web
+          rm -rf artifacts
+          mkdir -p artifacts
+          for arch in amd64 arm64; do
+            stage="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build -trimpath \
+              -ldflags "-X github.com/hossamelshamyy/KServeUI/internal/version.Version=${version} -X github.com/hossamelshamyy/KServeUI/internal/version.KServeVersion=v${base}" \
+              -o "${stage}/kserve-ui" ./cmd/kserve-ui
+            mkdir -p "${stage}/web"
+            cp -R web/dist "${stage}/web/dist"
+            tar -C "${stage}" -czf "artifacts/kserve-ui-${version}-linux-${arch}.tar.gz" .
+            rm -rf "${stage}"
+          done
+          (cd artifacts && sha256sum *.tar.gz > "kserve-ui-${version}-SHA256SUMS")
+          ls -lh artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-binaries
+          path: artifacts/*
 
   image:
     needs: verify
@@ -39,17 +82,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract the version
+      - name: Extract the version and registry name
         id: version
         run: |
           value="${GITHUB_REF_NAME#v}"
           base="${value%%-*}"
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           echo "value=${value}" >> "$GITHUB_OUTPUT"
           echo "kserve_version=v${base}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ steps.version.outputs.image }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -66,11 +111,11 @@ jobs:
             KSERVE_VERSION=${{ steps.version.outputs.kserve_version }}
       - uses: sigstore/cosign-installer@v3
       - name: Sign the image digest
-        run: cosign sign --yes ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes ${{ steps.version.outputs.image }}@${{ steps.build.outputs.digest }}
       - name: Generate an SBOM
         uses: anchore/sbom-action@v0
         with:
-          image: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          image: ${{ steps.version.outputs.image }}@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
           artifact-name: kserve-ui-sbom.spdx.json
@@ -94,16 +139,27 @@ jobs:
         run: |
           version="${REF_NAME#v}"
           base="${version%%-*}"
+          registry="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           sed -i "s/^version:.*/version: ${version}/; s/^appVersion:.*/appVersion: \"${base}\"/" config/helm/kserve-ui/Chart.yaml
           helm package config/helm/kserve-ui --destination dist
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
-          helm push "dist/kserve-ui-${version}.tgz" "oci://ghcr.io/${{ github.repository }}/charts"
+          helm push "dist/kserve-ui-${version}.tgz" "oci://ghcr.io/${registry}/charts"
+      - name: Upload the chart artifact
+        if: steps.chart.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: helm-chart
+          path: dist/*.tgz
 
   github-release:
-    needs: [image, chart]
+    needs: [binaries, image, chart]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
       - name: Extract the release notes
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -115,7 +171,12 @@ jobs:
           if ! grep -q '[^[:space:]]' release-notes.md; then
             echo "Release ${version}" > release-notes.md
           fi
-      - name: Create the GitHub release
+      - name: Create the GitHub release with artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --title "KServe UI $GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
+        run: |
+          ls -lh release-assets
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "KServe UI ${GITHUB_REF_NAME} (Beta)" \
+            --notes-file release-notes.md \
+            --verify-tag

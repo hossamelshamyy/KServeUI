@@ -11,8 +11,8 @@ maintainers.
 
 ## Ways to contribute
 
-- Report bugs and request features through [issues](https://github.com/kserve-ui/kserve-ui/issues/new/choose).
-- Ask and answer questions in [Discussions](https://github.com/kserve-ui/kserve-ui/discussions).
+- Report bugs and request features through [issues](https://github.com/hossamelshamyy/KServeUI/issues/new/choose).
+- Ask and answer questions in [Discussions](https://github.com/hossamelshamyy/KServeUI/discussions).
 - Improve documentation, examples and the developer guide.
 - Pick an issue labelled `good first issue` or `help wanted`.
 - Review pull requests and help other contributors.

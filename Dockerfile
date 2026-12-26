@@ -17,7 +17,7 @@ COPY schemas ./schemas
 ARG VERSION=0.21.0-ui.2
 ARG KSERVE_VERSION=v0.21.0
 RUN CGO_ENABLED=0 go build -trimpath \
-    -ldflags "-X github.com/kserve-ui/kserve-ui/internal/version.Version=${VERSION} -X github.com/kserve-ui/kserve-ui/internal/version.KServeVersion=${KSERVE_VERSION}" \
+    -ldflags "-X github.com/hossamelshamyy/KServeUI/internal/version.Version=${VERSION} -X github.com/hossamelshamyy/KServeUI/internal/version.KServeVersion=${KSERVE_VERSION}" \
     -o /out/kserve-ui ./cmd/kserve-ui
 
 # Runtime image

@@ -31,8 +31,8 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
-	"github.com/kserve-ui/kserve-ui/internal/api"
-	"github.com/kserve-ui/kserve-ui/internal/version"
+	"github.com/hossamelshamyy/KServeUI/internal/api"
+	"github.com/hossamelshamyy/KServeUI/internal/version"
 )
 
 const (

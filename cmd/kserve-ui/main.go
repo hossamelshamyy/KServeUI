@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kserve-ui/kserve-ui/internal/api"
-	"github.com/kserve-ui/kserve-ui/internal/config"
-	"github.com/kserve-ui/kserve-ui/internal/version"
+	"github.com/hossamelshamyy/KServeUI/internal/api"
+	"github.com/hossamelshamyy/KServeUI/internal/config"
+	"github.com/hossamelshamyy/KServeUI/internal/version"
 )
 
 const shutdownGrace = 10 * time.Second
