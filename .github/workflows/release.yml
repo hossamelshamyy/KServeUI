@@ -118,8 +118,12 @@ jobs:
           image: ${{ steps.version.outputs.image }}@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
-          artifact-name: kserve-ui-sbom.spdx.json
-          upload-artifact: true
+          upload-artifact: false
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-sbom
+          path: sbom.spdx.json
 
   chart:
     needs: verify
@@ -158,8 +162,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          name: release-binaries
           path: release-assets
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: helm-chart
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-sbom
+          path: release-assets
       - name: Extract the release notes
         run: |
           version="${GITHUB_REF_NAME#v}"
