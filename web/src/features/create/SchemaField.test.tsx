@@ -286,4 +286,124 @@ describe('SchemaField', () => {
     await user.click(screen.getByRole('button', { name: 'Clear Field' }))
     expect(values().spec).toEqual({})
   })
+  it('inserts and confirms replacement of starter templates', async () => {
+    const user = userEvent.setup()
+    const emptyOverlay: Overlay = {
+      kind: 'Test',
+      sections: [],
+      fields: {
+        'spec.field': { label: 'Pod template', widget: 'json', boilerplate: 'podTemplate' },
+      },
+    }
+    const { unmount } = render(<Harness schema={{ type: 'object' }} overlay={emptyOverlay} />)
+    await user.click(screen.getByRole('button', { name: 'Insert Pod template starter' }))
+    expect((values().spec as JsonObject).field).toMatchObject({
+      containers: [{ name: 'main' }],
+    })
+    unmount()
+
+    render(
+      <Harness
+        schema={{ type: 'object' }}
+        initial={{ spec: { field: { custom: true } } }}
+        overlay={emptyOverlay}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Replace with starter' }))
+    expect(screen.getByText(/Replace the existing JSON/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((values().spec as JsonObject).field).toEqual({ custom: true })
+    await user.click(screen.getByRole('button', { name: 'Replace with starter' }))
+    await user.click(screen.getByRole('button', { name: 'Replace' }))
+    expect((values().spec as JsonObject).field).toMatchObject({
+      containers: [{ name: 'main' }],
+    })
+  })
+
+  it('shows field tooltips and option descriptions', async () => {
+    const user = userEvent.setup()
+    render(
+      <Harness
+        schema={{ type: 'string', enum: ['sklearn', 'xgboost'] }}
+        initial={{ spec: { field: 'sklearn' } }}
+      />,
+    )
+    const info = screen.getByRole('button', { name: 'About Field' })
+    await user.hover(info)
+    expect(await screen.findByText(/Allowed values: sklearn, xgboost/)).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'xgboost' }).getAttribute('title')).toBe(
+      'Allowed value: xgboost',
+    )
+  })
+
+  it('passes dependent reference parents and clears the child when a parent changes', async () => {
+    const urls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      urls.push(url)
+      const gateway = new URL(url, 'http://localhost').searchParams.get('gateway')
+      return new Response(
+        JSON.stringify({
+          id: 'gatewaySections',
+          options:
+            gateway === 'gw-b'
+              ? [{ value: 'https', label: 'https' }]
+              : [{ value: 'http', label: 'http' }],
+        }),
+        { status: 200 },
+      )
+    })
+    const overlay: Overlay = {
+      kind: 'Test',
+      sections: [],
+      fields: {
+        'spec.section': {
+          label: 'Gateway section',
+          widget: 'reference',
+          reference: 'gatewaySections',
+          referenceParams: { gateway: 'gateway' },
+        },
+      },
+    }
+    function ParentHarness() {
+      const [state, setState] = useState<JsonObject>({
+        spec: { gateway: 'gw-a', section: 'http' },
+      })
+      return (
+        <div>
+          <SchemaField
+            schema={{ type: 'string' }}
+            path={['spec', 'section']}
+            name="section"
+            root={state}
+            setAt={(target, value) => setState((previous) => setAtPath(previous, target, value))}
+            removeAt={(target) => setState((previous) => removeAtPath(previous, target))}
+            overlay={overlay}
+            errors={{}}
+            namespace="default"
+            forceExpand
+          />
+          <button
+            type="button"
+            onClick={() => setState((previous) => setAtPath(previous, ['spec', 'gateway'], 'gw-b'))}
+          >
+            Change gateway
+          </button>
+          <output data-testid="state">{JSON.stringify(state)}</output>
+        </div>
+      )
+    }
+    withQuery(<ParentHarness />)
+    expect(await screen.findByRole('combobox', { name: 'Gateway section' })).toBeInTheDocument()
+    await waitFor(() => expect(urls.some((url) => url.includes('gateway=gw-a'))).toBe(true))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Change gateway' }))
+    await waitFor(() => expect(urls.some((url) => url.includes('gateway=gw-b'))).toBe(true))
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('state').textContent ?? '{}') as {
+        spec: JsonObject
+      }
+      expect(state.spec.section).toBeUndefined()
+    })
+  })
 })

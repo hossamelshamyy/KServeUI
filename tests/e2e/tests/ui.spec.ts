@@ -243,8 +243,12 @@ test('warns before a topology change of an existing LLMInferenceService', async 
     await expect(topology).toHaveValue('single')
     await expect(page.locator('#field-spec-prefill-template')).toHaveCount(0)
     await topology.selectOption('pd')
-    await expect(page.locator('#field-spec-prefill-template')).toBeVisible()
+    const prefillTemplate = page.locator('#field-spec-prefill-template')
+    await expect(prefillTemplate).toBeVisible()
     await expect(page.getByText('This edit changes controller-owned workloads')).toBeVisible()
+    await page.getByRole('button', { name: 'Insert Prefill pod template starter' }).click()
+    await expect(prefillTemplate).toHaveValue(/"containers"/)
+    await expect(page.getByRole('button', { name: 'About Prefill pod template' })).toBeVisible()
     await expect(page.getByText(/Single-node → Prefill\/Decode disaggregated/)).toBeVisible()
 
     await page.getByRole('button', { name: 'Validate and save' }).click()
@@ -254,5 +258,74 @@ test('warns before a topology change of an existing LLMInferenceService', async 
     await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
   } finally {
     await request.delete(`${collection}/default/${name}`, { headers: { Authorization: `Bearer ${token}` } })
+  }
+})
+
+test('completes dependent gateway and ConfigMap configuration fields', async ({ page, request }) => {
+  const stamp = Date.now()
+  const llmName = `e2e-dep-${stamp}`
+  const configName = `e2e-cfg-${stamp}`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const llmCollection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceservices'
+  const cmCollection = '/api/v1/resources/core/v1/configmaps'
+  const createdLlm = await request.post(`${llmCollection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'serving.kserve.io/v1alpha2',
+      kind: 'LLMInferenceService',
+      metadata: { name: llmName, namespace: 'default' },
+      spec: { model: { uri: 'hf://demo/dependent-refs' }, replicas: 0 },
+    },
+  })
+  expect(createdLlm.ok()).toBeTruthy()
+  const createdConfig = await request.post(`${cmCollection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: { name: configName, namespace: 'default' },
+      data: { 'plugins.yaml': 'plugins: []' },
+    },
+  })
+  expect(createdConfig.ok()).toBeTruthy()
+  try {
+    await signIn(page)
+    await page.goto(`/k/serving.kserve.io/v1alpha2/llminferenceservices/n/default/${llmName}/edit`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit LLMInferenceService' })).toBeVisible({
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: 'Add gateways' }).click()
+    const gatewayNamespace = page.getByRole('combobox', { name: /^Gateway namespace/ })
+    await gatewayNamespace.click()
+    await page.getByRole('option', { name: 'kserve', exact: true }).click()
+    await expect(gatewayNamespace).toHaveValue('kserve')
+
+    const gateway = page.getByRole('combobox', { name: 'Gateway', exact: true })
+    await gateway.click()
+    await page.getByRole('option', { name: 'kserve-ingress-gateway', exact: true }).click()
+    await expect(gateway).toHaveValue('kserve-ingress-gateway')
+
+    const section = page.getByRole('combobox', { name: /^Gateway section/ })
+    await section.click()
+    await page.getByRole('option', { name: /^http/ }).click()
+    await expect(section).toHaveValue('http')
+
+    const configMap = page.getByRole('combobox', { name: /^Scheduler ConfigMap$/ })
+    await configMap.click()
+    await page.getByRole('option', { name: configName, exact: true }).click()
+    await expect(configMap).toHaveValue(configName)
+
+    const configKey = page.getByRole('combobox', { name: /^Scheduler ConfigMap key/ })
+    await configKey.click()
+    await page.getByRole('option', { name: 'plugins.yaml', exact: true }).click()
+    await expect(configKey).toHaveValue('plugins.yaml')
+  } finally {
+    await request.delete(`${llmCollection}/default/${llmName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    await request.delete(`${cmCollection}/default/${configName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
   }
 })

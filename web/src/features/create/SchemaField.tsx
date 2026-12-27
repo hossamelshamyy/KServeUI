@@ -9,6 +9,7 @@ import { Skeleton } from '@/design-system/ui/alert'
 import { Button } from '@/design-system/ui/button'
 import { Combobox, type ComboboxOption } from '@/design-system/ui/combobox'
 import { Input, Label, Select, Textarea } from '@/design-system/ui/input'
+import { boilerplates, getBoilerplate } from '@/lib/boilerplates'
 import { visibleWhenMatches, type FieldOverlay, type Overlay } from '@/lib/overlays'
 import {
   dotPath,
@@ -25,6 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 import { AcceleratorPicker } from '@/features/capacity/AcceleratorPicker'
 import { PlacementEditor } from '@/features/capacity/PlacementEditor'
+import { FieldInfo } from './FieldInfo'
 
 export interface SchemaFieldProps {
   schema: JsonObject
@@ -58,6 +60,7 @@ interface FieldShellProps {
   label: string
   required?: boolean
   help?: string
+  tooltip?: string
   messages: string[]
   htmlFor?: string
   children: ReactNode
@@ -68,6 +71,7 @@ export function FieldShell({
   label,
   required,
   help,
+  tooltip,
   messages,
   htmlFor,
   children,
@@ -76,17 +80,20 @@ export function FieldShell({
   const errorId = messages.length > 0 ? `${id}-error` : undefined
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={htmlFor ?? id} className="text-sm font-semibold">
-        {label}
-        {required && (
-          <>
-            <span className="ml-0.5 text-danger" aria-hidden="true">
-              *
-            </span>
-            <span className="sr-only"> (required)</span>
-          </>
-        )}
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor={htmlFor ?? id} className="text-sm font-semibold">
+          {label}
+          {required && (
+            <>
+              <span className="ml-0.5 text-danger" aria-hidden="true">
+                *
+              </span>
+              <span className="sr-only"> (required)</span>
+            </>
+          )}
+        </Label>
+        {tooltip && <FieldInfo label={label} content={tooltip} />}
+      </div>
       {children}
       {help && (
         <p id={helpId} className="text-xs text-neutral-dark">
@@ -119,6 +126,7 @@ function JsonField({
   placeholder,
   invalid,
   describedBy,
+  boilerplate,
 }: {
   id: string
   value: unknown
@@ -126,13 +134,29 @@ function JsonField({
   placeholder?: string
   invalid?: boolean
   describedBy?: string
+  boilerplate?: string
 }) {
   const stringify = (input: unknown) => (input === undefined ? '' : JSON.stringify(input, null, 2))
   const [text, setText] = useState(() => stringify(value))
   const [parseError, setParseError] = useState<string | null>(null)
+  const [confirmReplace, setConfirmReplace] = useState(false)
   const lastValue = useRef(value)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const starter = getBoilerplate(boilerplate)
+  const starterLabel = boilerplate ? boilerplates[boilerplate]?.label : undefined
+  const insertStarter = () => {
+    if (starter === undefined) {
+      return
+    }
+    const next = JSON.parse(JSON.stringify(starter)) as unknown
+    const nextText = JSON.stringify(next, null, 2)
+    setText(nextText)
+    setParseError(null)
+    setConfirmReplace(false)
+    lastValue.current = next
+    onChangeRef.current(next)
+  }
 
   useEffect(() => {
     if (JSON.stringify(lastValue.current) !== JSON.stringify(value)) {
@@ -179,6 +203,38 @@ function JsonField({
         <p id={messageId} className="text-xs text-danger">
           Invalid JSON: {parseError}
         </p>
+      )}
+      {starter !== undefined && (
+        <div className="flex flex-wrap items-center gap-2">
+          {text.trim() === '' && (
+            <Button type="button" variant="outline" size="sm" onClick={insertStarter}>
+              Insert {starterLabel ?? 'starter template'}
+            </Button>
+          )}
+          {text.trim() !== '' && !confirmReplace && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmReplace(true)}>
+              Replace with starter
+            </Button>
+          )}
+          {confirmReplace && (
+            <>
+              <span className="text-xs text-neutral-dark">
+                Replace the existing JSON with the starter template?
+              </span>
+              <Button type="button" variant="destructive" size="sm" onClick={insertStarter}>
+                Replace
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmReplace(false)}
+              >
+                Cancel
+              </Button>
+            </>
+          )}
+        </div>
       )}
     </div>
   )
@@ -293,6 +349,8 @@ function ReferenceField({
   invalid,
   describedBy,
   clearable,
+  referenceParams,
+  optionDescriptions,
 }: {
   id: string
   referenceId: string
@@ -303,10 +361,27 @@ function ReferenceField({
   invalid?: boolean
   describedBy?: string
   clearable?: boolean
+  referenceParams?: Record<string, string>
+  optionDescriptions?: Record<string, string>
 }) {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [serverSearch, setServerSearch] = useState(false)
+  const paramsKey = JSON.stringify(referenceParams ?? {})
+  const previousParamsKey = useRef(paramsKey)
+
+  useEffect(() => {
+    if (previousParamsKey.current === paramsKey) {
+      return
+    }
+    previousParamsKey.current = paramsKey
+    setSearch('')
+    setDebouncedSearch('')
+    setServerSearch(false)
+    if (value !== '') {
+      onChange(undefined)
+    }
+  }, [paramsKey, value, onChange])
 
   // Search the server only after the first page was truncated (large
   // namespaces), and only once the user pauses typing.
@@ -325,6 +400,7 @@ function ReferenceField({
 
   const query = useReference(referenceId, namespace, {
     search: debouncedSearch || undefined,
+    params: referenceParams,
   })
   const truncated = query.data?.truncated === true
   useEffect(() => {
@@ -344,9 +420,11 @@ function ReferenceField({
   if (unavailable) {
     const hint = query.isError
       ? 'Options could not be loaded; type the name instead.'
-      : forbidden.length > 0
-        ? `You may not list ${forbidden.map((source) => source.resource).join(', ')}; type the name instead.`
-        : 'No options were found in this cluster; you can type a value.'
+      : query.data?.hint
+        ? `${query.data.hint} You can type a value instead.`
+        : forbidden.length > 0
+          ? `You may not list ${forbidden.map((source) => source.resource).join(', ')}; type the name instead.`
+          : 'No options were found in this cluster; you can type a value.'
     return (
       <div className="flex flex-col gap-1">
         <Input
@@ -367,6 +445,9 @@ function ReferenceField({
     value: option.value,
     label: option.label,
     detail: option.detail,
+    description:
+      optionDescriptions?.[option.value] ??
+      `Allowed value: ${option.value}${option.detail ? ` — ${option.detail}` : ''}`,
   }))
 
   return (
@@ -458,6 +539,7 @@ function TopologyField({
   id,
   label,
   help,
+  tooltip,
   messages,
   value,
   onChange,
@@ -465,6 +547,7 @@ function TopologyField({
   id: string
   label: string
   help?: string
+  tooltip?: string
   messages: string[]
   value: unknown
   onChange: (value: Record<string, unknown> | undefined) => void
@@ -477,7 +560,14 @@ function TopologyField({
     lastPrefill.current = value
   }
   return (
-    <FieldShell id={id} label={label} help={help} messages={messages} htmlFor={id}>
+    <FieldShell
+      id={id}
+      label={label}
+      help={help}
+      tooltip={tooltip}
+      messages={messages}
+      htmlFor={id}
+    >
       <Select
         id={id}
         value={mode}
@@ -527,6 +617,20 @@ export function SchemaField(props: SchemaFieldProps) {
   const label = fieldOverlay?.label ?? humanize(name)
   const description = typeof schema.description === 'string' ? schema.description : undefined
   const help = fieldOverlay?.help ?? description
+  const tooltipMeta = [`Field: ${dotPath(path) || '(root)'}`, `Type: ${type}`]
+  if (required) {
+    tooltipMeta.push('Required')
+  }
+  if (schema.default !== undefined) {
+    tooltipMeta.push(`Default: ${JSON.stringify(schema.default)}`)
+  }
+  if (Array.isArray(schema.enum)) {
+    tooltipMeta.push(`Allowed values: ${schema.enum.map(String).join(', ')}`)
+  }
+  if (typeof schema.pattern === 'string' && schema.pattern.length <= 120) {
+    tooltipMeta.push(`Pattern: ${schema.pattern}`)
+  }
+  const tooltip = help ? `${help}\n${tooltipMeta.join(' · ')}` : tooltipMeta.join(' · ')
   const messages = errorMessages(errors, path)
   const helpId = help ? `${id}-help` : undefined
   const errorId = messages.length > 0 ? `${id}-error` : undefined
@@ -548,7 +652,10 @@ export function SchemaField(props: SchemaFieldProps) {
     const targetValue = getAtPath(root, targetPath)
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold">{label}</p>
+        <div className="flex items-center gap-1">
+          <p className="text-sm font-semibold">{label}</p>
+          <FieldInfo label={label} content={tooltip} />
+        </div>
         {help && <p className="text-xs text-neutral-dark">{help}</p>}
         <AcceleratorPicker
           namespace={namespace}
@@ -574,7 +681,10 @@ export function SchemaField(props: SchemaFieldProps) {
     const targetObject = isJsonObject(targetValue) ? targetValue : {}
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-semibold">{label}</p>
+        <div className="flex items-center gap-1">
+          <p className="text-sm font-semibold">{label}</p>
+          <FieldInfo label={label} content={tooltip} />
+        </div>
         {help && <p className="text-xs text-neutral-dark">{help}</p>}
         <PlacementEditor target={targetObject} onChange={(next) => setAt(targetPath, next)} />
         {messages.length > 0 && (
@@ -598,6 +708,7 @@ export function SchemaField(props: SchemaFieldProps) {
         id={id}
         label={label}
         help={help}
+        tooltip={tooltip}
         messages={messages}
         value={targetValue}
         onChange={(next) => {
@@ -613,6 +724,14 @@ export function SchemaField(props: SchemaFieldProps) {
 
   if (widget === 'reference') {
     const referenceId = fieldOverlay?.reference ?? name
+    const referenceParams: Record<string, string> = {}
+    const parentPath = path.slice(0, -1)
+    for (const [param, siblingPath] of Object.entries(fieldOverlay?.referenceParams ?? {})) {
+      const siblingValue = getAtPath(root, [...parentPath, ...siblingPath.split('.')])
+      if (typeof siblingValue === 'string' && siblingValue !== '') {
+        referenceParams[param] = siblingValue
+      }
+    }
     return (
       <FieldShell
         id={id}
@@ -620,6 +739,7 @@ export function SchemaField(props: SchemaFieldProps) {
         required={required}
         help={help}
         messages={messages}
+        tooltip={tooltip}
         htmlFor={id}
       >
         <ReferenceField
@@ -633,6 +753,8 @@ export function SchemaField(props: SchemaFieldProps) {
           invalid={invalid}
           describedBy={describedBy}
           clearable={!required}
+          referenceParams={referenceParams}
+          optionDescriptions={fieldOverlay?.optionDescriptions}
         />
       </FieldShell>
     )
@@ -650,6 +772,7 @@ export function SchemaField(props: SchemaFieldProps) {
           required={required}
           help={help}
           messages={messages}
+          tooltip={tooltip}
           htmlFor={id}
         >
           <JsonField
@@ -659,6 +782,7 @@ export function SchemaField(props: SchemaFieldProps) {
             placeholder={fieldOverlay?.placeholder}
             invalid={invalid}
             describedBy={describedBy}
+            boilerplate={fieldOverlay?.boilerplate}
           />
         </FieldShell>
       )
@@ -681,6 +805,7 @@ export function SchemaField(props: SchemaFieldProps) {
               required={required}
               help={help}
               messages={messages}
+              tooltip={tooltip}
               htmlFor={id}
             >
               <JsonField
@@ -690,12 +815,20 @@ export function SchemaField(props: SchemaFieldProps) {
                 placeholder={fieldOverlay?.placeholder ?? '{}'}
                 invalid={invalid}
                 describedBy={describedBy}
+                boilerplate={fieldOverlay?.boilerplate}
               />
             </FieldShell>
           )
         }
         return (
-          <FieldShell id={id} label={label} required={required} help={help} messages={messages}>
+          <FieldShell
+            id={id}
+            label={label}
+            required={required}
+            help={help}
+            messages={messages}
+            tooltip={tooltip}
+          >
             <KeyValueField
               id={id}
               label={label}
@@ -713,6 +846,7 @@ export function SchemaField(props: SchemaFieldProps) {
             required={required}
             help={help}
             messages={messages}
+            tooltip={tooltip}
             htmlFor={id}
           >
             <JsonField
@@ -722,6 +856,7 @@ export function SchemaField(props: SchemaFieldProps) {
               placeholder="{}"
               invalid={invalid}
               describedBy={describedBy}
+              boilerplate={fieldOverlay?.boilerplate}
             />
           </FieldShell>
         )
@@ -777,6 +912,7 @@ export function SchemaField(props: SchemaFieldProps) {
           required={required}
           help={help}
           messages={messages}
+          tooltip={tooltip}
           htmlFor={id}
         >
           <JsonField
@@ -876,7 +1012,14 @@ export function SchemaField(props: SchemaFieldProps) {
 
     // Arrays of scalars.
     return (
-      <FieldShell id={id} label={label} required={required} help={help} messages={messages}>
+      <FieldShell
+        id={id}
+        label={label}
+        required={required}
+        help={help}
+        messages={messages}
+        tooltip={tooltip}
+      >
         <div className="flex flex-col gap-2">
           {items.length === 0 && <p className="text-xs text-neutral-dark">No values yet.</p>}
           {items.map((item, index) => (
@@ -929,6 +1072,7 @@ export function SchemaField(props: SchemaFieldProps) {
           required={required}
           help={help}
           messages={messages}
+          tooltip={tooltip}
           htmlFor={id}
         >
           <Combobox
@@ -937,6 +1081,9 @@ export function SchemaField(props: SchemaFieldProps) {
             options={options.map((option) => ({
               value: String(option),
               label: String(option),
+              description:
+                fieldOverlay?.optionDescriptions?.[String(option)] ??
+                `Allowed value: ${String(option)}`,
             }))}
             onChange={(next) => {
               if (next === undefined) {
@@ -963,6 +1110,7 @@ export function SchemaField(props: SchemaFieldProps) {
         required={required}
         help={help}
         messages={messages}
+        tooltip={tooltip}
         htmlFor={id}
       >
         <Select
@@ -990,7 +1138,14 @@ export function SchemaField(props: SchemaFieldProps) {
         >
           <option value="">{required ? 'Select…' : 'None'}</option>
           {options.map((option) => (
-            <option key={String(option)} value={String(option)}>
+            <option
+              key={String(option)}
+              value={String(option)}
+              title={
+                fieldOverlay?.optionDescriptions?.[String(option)] ??
+                `Allowed value: ${String(option)}`
+              }
+            >
               {String(option)}
             </option>
           ))}
@@ -1015,6 +1170,7 @@ export function SchemaField(props: SchemaFieldProps) {
           <Label htmlFor={id} className="text-sm font-semibold">
             {label}
           </Label>
+          <FieldInfo label={label} content={tooltip} />
         </div>
         {help && (
           <p id={helpId} className="text-xs text-neutral-dark">
@@ -1040,6 +1196,7 @@ export function SchemaField(props: SchemaFieldProps) {
         required={required}
         help={help}
         messages={messages}
+        tooltip={tooltip}
         htmlFor={id}
       >
         <Input
@@ -1074,6 +1231,7 @@ export function SchemaField(props: SchemaFieldProps) {
       required={required}
       help={help}
       messages={messages}
+      tooltip={tooltip}
       htmlFor={id}
     >
       {multiline ? (

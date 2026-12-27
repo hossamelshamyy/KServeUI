@@ -154,7 +154,7 @@ describe('SchemaForm', () => {
       model: { modelFormat: { name: 'xgboost' } },
     })
 
-    fireEvent.change(screen.getByLabelText(/Model storage URI/), {
+    fireEvent.change(screen.getByLabelText('Model storage URI'), {
       target: { value: 's3://models/demo' },
     })
     expect((values().spec as JsonObject).predictor).toMatchObject({

@@ -914,6 +914,9 @@ export function ResourceFormPage() {
           </Badge>
         </div>
         {subtitle && <p className="text-sm text-neutral-dark">{subtitle}</p>}
+        {entry.description && (
+          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        )}
       </header>
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>

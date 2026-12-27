@@ -231,6 +231,7 @@ function Sidebar() {
                 <Link
                   to="/k/$group/$version/$resource"
                   params={{ group: item.group, version: item.version, resource: item.resource }}
+                  title={item.description}
                   className="block rounded-control px-2 py-1.5 text-sm text-foreground no-underline hover:bg-neutral-light data-[status=active]:bg-primary/10 data-[status=active]:font-semibold data-[status=active]:text-primary"
                 >
                   {item.label}

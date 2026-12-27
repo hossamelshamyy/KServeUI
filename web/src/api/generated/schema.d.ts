@@ -417,6 +417,12 @@ export interface paths {
                     search?: string;
                     /** @description Maximum number of options to return. When more match, `truncated` is true. */
                     limit?: number;
+                    /** @description Parent Gateway name for the dependent `gatewaySections` reference. */
+                    gateway?: string;
+                    /** @description Parent Gateway namespace for `gatewaySections`; defaults to `namespace`. */
+                    gatewayNamespace?: string;
+                    /** @description Parent ConfigMap name for the dependent `configMapKeys` reference. */
+                    configMap?: string;
                 };
                 header?: never;
                 path: {
@@ -1479,6 +1485,8 @@ export interface components {
             }[];
             /** @description True when more options matched than the limit allowed. */
             truncated?: boolean;
+            /** @description Human-readable hint when a dependent reference has no options (for example a missing parent). */
+            hint?: string;
             forbidden?: {
                 group: string;
                 version: string;
@@ -1768,6 +1776,8 @@ export interface components {
             shortNames?: string[];
             section: string;
             kserve: boolean;
+            /** @description Human-readable description of the resource kind. */
+            description?: string;
         };
         /** @description Generated schema file, including the OpenAPI v3 schema and its source manifest. */
         Schema: {

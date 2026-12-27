@@ -204,6 +204,8 @@ export interface ReferenceQueryOptions {
   search?: string
   /** Maximum number of options to return (backend default 500). */
   limit?: number
+  /** Dependent parent parameters such as gateway or configMap. */
+  params?: Record<string, string | undefined>
 }
 
 export function useReference(
@@ -213,14 +215,23 @@ export function useReference(
 ) {
   const search = options.search ?? ''
   const limit = options.limit
+  const params = options.params ?? {}
+  const paramKey = JSON.stringify(
+    Object.fromEntries(
+      Object.entries(params)
+        .filter(([, value]) => value !== undefined && value !== '')
+        .sort(([left], [right]) => left.localeCompare(right)),
+    ),
+  )
   return useQuery({
-    queryKey: ['reference', referenceId, namespace, search, limit ?? 0] as const,
+    queryKey: ['reference', referenceId, namespace, search, limit ?? 0, paramKey] as const,
     queryFn: () =>
       api.get<ReferenceResult>(`/references/${referenceId}`, {
         params: {
           namespace: namespace || undefined,
           search: search || undefined,
           limit,
+          ...params,
         },
       }),
     staleTime: 30_000,

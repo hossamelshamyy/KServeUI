@@ -39,6 +39,17 @@ Kubernetes RBAC applies unchanged.
   labels and tolerations from live cluster suggestions in InferenceService and
   LLMInferenceService forms, including the prefill workload. Optional dropdown
   and combobox values can be cleared back to empty.
+- **Dependent autocomplete** for configuration values: gateway namespace and
+  listener section name, scheduler ConfigMap keys, namespaces and the existing
+  base configuration, Gateway, HTTPRoute and InferencePool references.
+- **Starter templates** for JSON fields such as prefill/main pod templates,
+  worker pods, HTTPRoute spec and InferencePool spec, with a confirmation
+  before replacing existing JSON.
+- **Descriptions and tooltips** for every KServe resource, form field and
+  selectable option, falling back to schema metadata when no curated text
+  exists.
+- **Reliable first login**: create actions are enabled immediately after the
+  first sign-in for the selected namespace without needing a page refresh.
 - **Autocomplete** in the namespace filter, every resource namespace field and
   every dynamic reference field (gateways, service accounts, model formats,
   runtimes, configuration, secrets and the rest), with keyboard navigation and
@@ -88,6 +99,7 @@ The KServe UI version matches the KServe version it is built from.
 
 | KServe UI      | KServe   |
 | -------------- | -------- |
+| `0.21.0-ui.3`  | `0.21.0` |
 | `0.21.0-ui.2`  | `0.21.0` |
 | `0.21.x`       | `0.21.x` |
 
@@ -127,7 +139,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.2 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.3 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```

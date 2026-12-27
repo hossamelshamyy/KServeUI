@@ -8,6 +8,32 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.3] - 2026-12-27
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Added
+
+- **Dependent configuration autocomplete**: new reference sources `namespaces`,
+  `gatewaySections` and `configMapKeys`. Gateway namespace, gateway listener
+  section name and scheduler ConfigMap key fields now filter from the selected
+  parent object; weak/invalid child selections are cleared when a parent
+  changes, and missing parents explain what to select first.
+- **Starter templates** for JSON fields: prefill/main pod templates, prefill
+  worker and worker pods, HTTPRoute spec and InferencePool spec. Existing JSON
+  is never replaced without confirmation, and every starter is validated
+  against the generated schema.
+- **Descriptions and tooltips**: the catalog now carries a description for
+  every KServe resource, shown in the sidebar, list, detail and form pages.
+  Every form field has an accessible info tooltip (curated help or schema
+  metadata: path, type, required/default/enum/pattern), and every selectable
+  option has a description or an "Allowed value" fallback.
+- **First-login permission fix**: `login` now verifies rules for the selected
+  namespace instead of the default namespace; `rulesStatus` makes loading
+  visible and `ResourceListPage` retries the rules review for its target
+  namespace, so Create is not left disabled until a refresh.
+
 ## [0.21.0-ui.2] - 2026-12-24
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -166,6 +192,7 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...HEAD
+[0.21.0-ui.3]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...v0.21.0-ui.3
 [0.21.0-ui.2]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0...v0.21.0-ui.2
 [0.21.0]: https://github.com/hossamelshamyy/KServeUI/releases/tag/v0.21.0

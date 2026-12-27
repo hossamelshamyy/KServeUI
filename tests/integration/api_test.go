@@ -629,6 +629,60 @@ func TestAPI(t *testing.T) {
 			t.Errorf("nobody secret options = %+v forbidden = %+v, want no options and a forbidden source", secretsResult.Options, secretsResult.Forbidden)
 		}
 
+		if _, err := kubeClient.CoreV1().ConfigMaps("default").Create(context.Background(), &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "epp-config", Namespace: "default"},
+			Data:       map[string]string{"plugins.yaml": "a", "b.yaml": "b"},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatalf("create configmap: %v", err)
+		}
+		status, body = admin.get("/api/v1/references/configMapKeys?namespace=default&configMap=epp-config")
+		if status != http.StatusOK {
+			t.Fatalf("configMapKeys status = %d, body = %s", status, body)
+		}
+		secretsResult.Options = nil
+		secretsResult.Truncated = false
+		if err := json.Unmarshal(body, &secretsResult); err != nil {
+			t.Fatalf("decode configMapKeys: %v", err)
+		}
+		if len(secretsResult.Options) != 2 || secretsResult.Options[0].Value != "b.yaml" || secretsResult.Options[1].Value != "plugins.yaml" {
+			t.Errorf("configMapKeys options = %+v, want b.yaml then plugins.yaml", secretsResult.Options)
+		}
+
+		status, body = admin.get("/api/v1/references/namespaces")
+		if status != http.StatusOK {
+			t.Fatalf("namespaces reference status = %d, body = %s", status, body)
+		}
+		secretsResult.Options = nil
+		if err := json.Unmarshal(body, &secretsResult); err != nil {
+			t.Fatalf("decode namespace references: %v", err)
+		}
+		foundDefault := false
+		for _, option := range secretsResult.Options {
+			if option.Value == "default" {
+				foundDefault = true
+			}
+		}
+		if !foundDefault {
+			t.Errorf("namespace options = %+v, want default", secretsResult.Options)
+		}
+
+		status, body = admin.get("/api/v1/references/gatewaySections?namespace=default")
+		if status != http.StatusOK {
+			t.Fatalf("gatewaySections missing parent status = %d, body = %s", status, body)
+		}
+		var gatewayResult struct {
+			Options []struct {
+				Value string `json:"value"`
+			} `json:"options"`
+			Hint string `json:"hint"`
+		}
+		if err := json.Unmarshal(body, &gatewayResult); err != nil {
+			t.Fatalf("decode gatewaySections: %v", err)
+		}
+		if len(gatewayResult.Options) != 0 || gatewayResult.Hint == "" {
+			t.Errorf("gatewaySections missing parent = %+v, want empty options and hint", gatewayResult)
+		}
+
 		status, body = admin.get("/api/v1/references/does-not-exist")
 		assertStatus(t, status, body, http.StatusNotFound)
 	})

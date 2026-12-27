@@ -254,7 +254,11 @@ export function PlacementEditor({ target, onChange }: PlacementEditorProps) {
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="placement-node" className="text-xs text-neutral-dark">
+          <Label
+            htmlFor="placement-node"
+            className="text-xs text-neutral-dark"
+            title="Choose a node from the cluster; writes the kubernetes.io/hostname node selector."
+          >
             Node
           </Label>
           <Combobox
@@ -270,7 +274,11 @@ export function PlacementEditor({ target, onChange }: PlacementEditorProps) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="placement-gpu-model" className="text-xs text-neutral-dark">
+          <Label
+            htmlFor="placement-gpu-model"
+            className="text-xs text-neutral-dark"
+            title="Choose a GPU product from cluster nodes; writes the node selector labels for that product."
+          >
             GPU model
           </Label>
           <Combobox
@@ -426,7 +434,7 @@ export function PlacementEditor({ target, onChange }: PlacementEditorProps) {
                   onChange={(event) => updateToleration(index, { effect: event.target.value })}
                 >
                   {effectOptions.map((option) => (
-                    <option key={option} value={option}>
+                    <option key={option} value={option} title={`Toleration effect: ${option}`}>
                       {option}
                     </option>
                   ))}

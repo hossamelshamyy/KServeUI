@@ -4,7 +4,7 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw } from 'lucide-react'
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { useCatalog, useDiscovery, useResourceList } from '@/api/hooks'
 import { namespaceSegment, type Gvr, type KubeResource } from '@/api/types'
@@ -53,10 +53,28 @@ export function ResourceListPage() {
   const targetRulesNamespace = clusterScoped ? 'default' : namespace || 'default'
   const rulesCurrent = auth.rulesNamespace === targetRulesNamespace
   const canCreate =
-    Boolean(entry) && rulesCurrent && canDo(auth.resourceRules, 'create', gvr.group, gvr.resource)
-  const createHint = `Create is disabled: your user needs the "create" verb on ${
-    gvr.group === '' ? 'core' : gvr.group
-  }/${gvr.resource} in namespace ${targetRulesNamespace}.`
+    Boolean(entry) &&
+    rulesCurrent &&
+    auth.rulesStatus !== 'error' &&
+    canDo(auth.resourceRules, 'create', gvr.group, gvr.resource)
+  const createHint = !rulesCurrent
+    ? `Checking permissions for namespace ${targetRulesNamespace}…`
+    : auth.rulesStatus === 'error'
+      ? `Could not check permissions for namespace ${targetRulesNamespace}.`
+      : `Create is disabled: your user needs the "create" verb on ${
+          gvr.group === '' ? 'core' : gvr.group
+        }/${gvr.resource} in namespace ${targetRulesNamespace}.`
+
+  // If a permission refresh was missed (for example during the first login),
+  // retry it when this page needs rules for another namespace.
+  useEffect(() => {
+    if (auth.status !== 'authenticated') {
+      return
+    }
+    if (auth.rulesNamespace !== targetRulesNamespace && auth.rulesStatus !== 'loading') {
+      void auth.refreshRules(targetRulesNamespace)
+    }
+  }, [auth.status, auth.rulesNamespace, auth.rulesStatus, auth.refreshRules, targetRulesNamespace])
 
   const [labelInput, setLabelInput] = useState('')
   const [labelSelector, setLabelSelector] = useState('')
@@ -162,6 +180,9 @@ export function ResourceListPage() {
           )}
         </div>
         {entry && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
+        {entry?.description && (
+          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        )}
       </header>
 
       <div className="flex flex-wrap items-end justify-between gap-3">

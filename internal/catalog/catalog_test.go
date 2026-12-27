@@ -46,8 +46,13 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("KServe kinds in catalog = %d, want %d", len(kserveKinds), len(wantKinds))
 	}
 	for _, kind := range wantKinds {
-		if _, ok := kserveKinds[kind]; !ok {
+		entry, ok := kserveKinds[kind]
+		if !ok {
 			t.Errorf("missing KServe kind %s", kind)
+			continue
+		}
+		if entry.Description == "" {
+			t.Errorf("KServe kind %s has no description", kind)
 		}
 	}
 

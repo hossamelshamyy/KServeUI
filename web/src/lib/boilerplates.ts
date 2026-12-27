@@ -1,0 +1,127 @@
+// Copyright 2026 The KServe UI Authors
+// SPDX-License-Identifier: MIT
+
+/** Starter templates for JSON-only fields in KServe forms. */
+
+export interface Boilerplate {
+  label: string
+  description: string
+  create: () => unknown
+}
+
+const podTemplate = (): unknown => ({
+  containers: [
+    {
+      name: 'main',
+      image: 'ghcr.io/llm-d/llm-d-cuda:v0.9.0',
+      resources: {
+        requests: {
+          cpu: '1',
+          memory: '4Gi',
+        },
+      },
+    },
+  ],
+})
+
+const workerPods = (): unknown => ({
+  containers: [
+    {
+      name: 'worker',
+      image: 'ghcr.io/llm-d/llm-d-cuda:v0.9.0',
+      resources: {
+        requests: {
+          cpu: '1',
+          memory: '4Gi',
+        },
+      },
+    },
+  ],
+})
+
+const httpRouteSpec = (): unknown => ({
+  parentRefs: [
+    {
+      name: 'my-gateway',
+      namespace: 'default',
+    },
+  ],
+  hostnames: ['llm.example.com'],
+  rules: [
+    {
+      matches: [
+        {
+          path: {
+            type: 'PathPrefix',
+            value: '/',
+          },
+        },
+      ],
+      backendRefs: [
+        {
+          name: 'my-inference-service',
+          port: 8000,
+        },
+      ],
+    },
+  ],
+})
+
+const inferencePoolSpec = (): unknown => ({
+  appProtocol: 'http',
+  endpointPickerRef: {
+    name: 'my-endpoint-picker',
+    kind: 'Service',
+    port: {
+      number: 9002,
+    },
+  },
+  selector: {
+    matchLabels: {
+      'app.kubernetes.io/part-of': 'llminferenceservice',
+    },
+  },
+  targetPorts: [{ number: 8000 }],
+})
+
+export const boilerplates: Record<string, Boilerplate> = {
+  podTemplate: {
+    label: 'Pod template starter',
+    description: 'A pod template with one main container and resource requests.',
+    create: podTemplate,
+  },
+  prefillPodTemplate: {
+    label: 'Prefill pod template starter',
+    description: 'A prefill pod template with one main container and resource requests.',
+    create: podTemplate,
+  },
+  workerPods: {
+    label: 'Worker pods starter',
+    description: 'A worker pod template with one worker container and resource requests.',
+    create: workerPods,
+  },
+  prefillWorkerPods: {
+    label: 'Prefill worker starter',
+    description: 'A prefill worker pod template with one worker container.',
+    create: workerPods,
+  },
+  httpRouteSpec: {
+    label: 'HTTPRoute spec starter',
+    description: 'A minimal HTTPRoute spec with a parent gateway, hostname and backend.',
+    create: httpRouteSpec,
+  },
+  inferencePoolSpec: {
+    label: 'InferencePool spec starter',
+    description: 'A minimal InferencePool spec with a selector, endpoint picker and target port.',
+    create: inferencePoolSpec,
+  },
+}
+
+/** Returns a fresh copy of a starter template, or undefined for an unknown key. */
+export function getBoilerplate(key: string | undefined): unknown {
+  if (!key) {
+    return undefined
+  }
+  const template = boilerplates[key]
+  return template ? template.create() : undefined
+}

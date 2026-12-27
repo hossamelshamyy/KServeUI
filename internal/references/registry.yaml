@@ -156,3 +156,21 @@ entries:
         scope: cluster
     valuePath: metadata.name
     labelPath: metadata.name
+
+  - id: namespaces
+    title: Namespaces
+    sources:
+      - group: core
+        version: v1
+        resource: namespaces
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: gatewaySections
+    title: Gateway sections
+    resolver: gatewaySections
+
+  - id: configMapKeys
+    title: ConfigMap keys
+    resolver: configMapKeys

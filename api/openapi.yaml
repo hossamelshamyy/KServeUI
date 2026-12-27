@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0-ui.2
+  version: 0.21.0-ui.3
   description: |
     HTTP API of the KServe UI backend.
 
@@ -182,6 +182,21 @@ paths:
             default: 500
             maximum: 2000
           description: Maximum number of options to return. When more match, `truncated` is true.
+        - name: gateway
+          in: query
+          schema:
+            type: string
+          description: Parent Gateway name for the dependent `gatewaySections` reference.
+        - name: gatewayNamespace
+          in: query
+          schema:
+            type: string
+          description: Parent Gateway namespace for `gatewaySections`; defaults to `namespace`.
+        - name: configMap
+          in: query
+          schema:
+            type: string
+          description: Parent ConfigMap name for the dependent `configMapKeys` reference.
       responses:
         '200':
           description: Options and any sources the user may not list
@@ -1016,6 +1031,9 @@ components:
         truncated:
           type: boolean
           description: True when more options matched than the limit allowed.
+        hint:
+          type: string
+          description: Human-readable hint when a dependent reference has no options (for example a missing parent).
         forbidden:
           type: array
           items:
@@ -1584,6 +1602,9 @@ components:
           type: string
         kserve:
           type: boolean
+        description:
+          type: string
+          description: Human-readable description of the resource kind.
     Schema:
       type: object
       additionalProperties: true

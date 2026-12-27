@@ -371,6 +371,9 @@ export function ResourceDetailPage() {
             <span>Created {resourceAge(resource)} ago</span>
           )}
         </div>
+        {entry?.description && (
+          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        )}
       </header>
 
       {immutableNotice && (

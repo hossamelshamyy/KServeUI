@@ -41,6 +41,20 @@ kserveKinds:
   LocalModelNodeGroup: model-cache
   LocalModelNode: model-cache
 
+descriptions:
+  InferenceService: Serves a model (predictor, optional transformer and explainer) with KServe using Knative or RawDeployment mode.
+  LLMInferenceService: Deploys a large language model with LLM-aware routing, scaling and optional prefill/decode disaggregation.
+  InferenceGraph: Routes inference requests through a graph of InferenceServices using sequence, split or switch routers.
+  TrainedModel: Describes a trained model, its framework, memory requirement and storage location for serving.
+  ServingRuntime: Namespaced runtime template (container, supported model formats and settings) used to serve models.
+  ClusterServingRuntime: Cluster-wide runtime template used to serve models.
+  LLMInferenceServiceConfig: Reusable base configuration merged into LLMInferenceServices.
+  ClusterStorageContainer: Storage initializer container and the URI formats it can download into a model volume.
+  LocalModelCache: Caches a model on selected local node groups so nodes can load it without a remote download.
+  LocalModelNamespaceCache: Namespaced variant of LocalModelCache for caching a model on local node groups.
+  LocalModelNodeGroup: Selects nodes and storage settings for local model caching.
+  LocalModelNode: Records the local models available on one Kubernetes node.
+
 related:
   - group: gateway.networking.k8s.io
     version: v1

@@ -85,6 +85,15 @@ interpreter supports the keywords present in the KServe CRDs (`type`,
 `minProperties`/`maxProperties`). CEL rules (`x-kubernetes-validations`) are
 enforced by the API server during the dry-run validation.
 
+## Dependent references and starter templates
+
+Reference fields can depend on a sibling value with `referenceParams` in the
+overlay; the backend resolves `namespaces`, `gatewaySections` (parent
+`gateway`/`gatewayNamespace`) and `configMapKeys` (parent `configMap`). JSON
+fields with a `boilerplate` key get an insert/replace starter template from
+`web/src/lib/boilerplates.ts`; every starter is validated against the generated
+schema in `web/src/lib/boilerplates.test.ts`.
+
 ## Controller-owned workload transitions
 
 Some edits force KServe to recreate controller-owned workloads because their

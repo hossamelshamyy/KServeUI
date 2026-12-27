@@ -7,12 +7,16 @@ import (
 	"context"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8sfake "k8s.io/client-go/kubernetes/fake"
 	metadatafake "k8s.io/client-go/metadata/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/hossamelshamyy/KServeUI/internal/auth"
 )
@@ -31,7 +35,7 @@ func TestRegistryLoads(t *testing.T) {
 			t.Errorf("registry misses entry %s", id)
 		}
 	}
-	if _, err := reg.Resolve(context.Background(), &auth.UserClients{}, "nope", "default", "", 0); err == nil {
+	if _, err := reg.Resolve(context.Background(), &auth.UserClients{}, "nope", "default", "", 0, nil); err == nil {
 		t.Error("Resolve of an unknown id should fail")
 	}
 }
@@ -102,7 +106,7 @@ func TestResolveModelFormats(t *testing.T) {
 	}
 	uc := &auth.UserClients{Dynamic: client}
 
-	result, err := reg.Resolve(context.Background(), uc, "modelFormats", "default", "", 0)
+	result, err := reg.Resolve(context.Background(), uc, "modelFormats", "default", "", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -116,7 +120,7 @@ func TestResolveModelFormats(t *testing.T) {
 		t.Errorf("xgboost detail = %q, want 2", result.Options[1].Detail)
 	}
 
-	sa, err := reg.Resolve(context.Background(), uc, "serviceAccounts", "default", "", 0)
+	sa, err := reg.Resolve(context.Background(), uc, "serviceAccounts", "default", "", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve serviceAccounts: %v", err)
 	}
@@ -150,7 +154,7 @@ func TestResolveSearchAndLimit(t *testing.T) {
 	uc := &auth.UserClients{Dynamic: client}
 	ctx := context.Background()
 
-	filtered, err := reg.Resolve(ctx, uc, "modelFormats", "default", "XGB", 0)
+	filtered, err := reg.Resolve(ctx, uc, "modelFormats", "default", "XGB", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve search: %v", err)
 	}
@@ -162,7 +166,7 @@ func TestResolveSearchAndLimit(t *testing.T) {
 	}
 
 	// search also matches the detail (the runtime version).
-	byDetail, err := reg.Resolve(ctx, uc, "modelFormats", "default", "3", 0)
+	byDetail, err := reg.Resolve(ctx, uc, "modelFormats", "default", "3", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve detail search: %v", err)
 	}
@@ -170,7 +174,7 @@ func TestResolveSearchAndLimit(t *testing.T) {
 		t.Errorf("detail search options = %+v, want mlflow", byDetail.Options)
 	}
 
-	limited, err := reg.Resolve(ctx, uc, "modelFormats", "default", "", 2)
+	limited, err := reg.Resolve(ctx, uc, "modelFormats", "default", "", 2, nil)
 	if err != nil {
 		t.Fatalf("Resolve limit: %v", err)
 	}
@@ -179,7 +183,7 @@ func TestResolveSearchAndLimit(t *testing.T) {
 	}
 
 	// A limit above the maximum is clamped.
-	clamped, err := reg.Resolve(ctx, uc, "modelFormats", "default", "", MaxLimit+100)
+	clamped, err := reg.Resolve(ctx, uc, "modelFormats", "default", "", MaxLimit+100, nil)
 	if err != nil {
 		t.Fatalf("Resolve max limit: %v", err)
 	}
@@ -215,7 +219,7 @@ func TestResolveUsesMetadataForNameOnlySources(t *testing.T) {
 	uc := &auth.UserClients{Dynamic: dynamicClient, Metadata: metaClient}
 	ctx := context.Background()
 
-	result, err := reg.Resolve(ctx, uc, "secrets", "default", "", 0)
+	result, err := reg.Resolve(ctx, uc, "secrets", "default", "", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve secrets: %v", err)
 	}
@@ -226,7 +230,7 @@ func TestResolveUsesMetadataForNameOnlySources(t *testing.T) {
 		t.Errorf("options = %+v, want sorted by name", result.Options)
 	}
 
-	searched, err := reg.Resolve(ctx, uc, "secrets", "default", "zeta", 0)
+	searched, err := reg.Resolve(ctx, uc, "secrets", "default", "zeta", 0, nil)
 	if err != nil {
 		t.Fatalf("Resolve searched secrets: %v", err)
 	}
@@ -234,11 +238,100 @@ func TestResolveUsesMetadataForNameOnlySources(t *testing.T) {
 		t.Errorf("searched options = %+v", searched.Options)
 	}
 
-	limited, err := reg.Resolve(ctx, uc, "secrets", "default", "", 1)
+	limited, err := reg.Resolve(ctx, uc, "secrets", "default", "", 1, nil)
 	if err != nil {
 		t.Fatalf("Resolve limited secrets: %v", err)
 	}
 	if len(limited.Options) != 1 || !limited.Truncated {
 		t.Errorf("limited = %+v, want one option and truncated", limited)
+	}
+}
+
+func TestResolveDependentReferences(t *testing.T) {
+	reg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	ctx := context.Background()
+
+	// Namespaces come from the metadata client.
+	scheme := runtime.NewScheme()
+	if err := metav1.AddMetaToScheme(scheme); err != nil {
+		t.Fatalf("add meta to scheme: %v", err)
+	}
+	ns := func(name string) *metav1.PartialObjectMetadata {
+		return &metav1.PartialObjectMetadata{
+			TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Namespace"},
+			ObjectMeta: metav1.ObjectMeta{Name: name},
+		}
+	}
+	metaClient := metadatafake.NewSimpleMetadataClient(scheme, ns("zeta"), ns("alpha"))
+	resolved, err := reg.Resolve(ctx, &auth.UserClients{Metadata: metaClient}, "namespaces", "", "", 0, nil)
+	if err != nil {
+		t.Fatalf("Resolve namespaces: %v", err)
+	}
+	if len(resolved.Options) != 2 || resolved.Options[0].Value != "alpha" || resolved.Options[1].Value != "zeta" {
+		t.Errorf("namespaces = %+v", resolved.Options)
+	}
+
+	// Gateway sections depend on the selected gateway and namespace.
+	gatewayObject := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "gateway.networking.k8s.io/v1",
+		"kind":       "Gateway",
+		"metadata":   map[string]any{"name": "main", "namespace": "default"},
+		"spec": map[string]any{"listeners": []any{
+			map[string]any{"name": "https", "protocol": "HTTPS", "port": int64(443)},
+			map[string]any{"name": "http", "protocol": "HTTP", "port": int64(80)},
+		}},
+	}}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	dyn.PrependReactor("get", "gateways", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		get := action.(k8stesting.GetAction)
+		if get.GetName() == "main" && get.GetNamespace() == "default" {
+			return true, gatewayObject, nil
+		}
+		return true, nil, apierrors.NewNotFound(schema.GroupResource{Group: "gateway.networking.k8s.io", Resource: "gateways"}, get.GetName())
+	})
+	uc := &auth.UserClients{Dynamic: dyn}
+	sections, err := reg.Resolve(ctx, uc, "gatewaySections", "default", "", 0, map[string]string{
+		"gateway": "main", "gatewayNamespace": "default",
+	})
+	if err != nil {
+		t.Fatalf("Resolve gatewaySections: %v", err)
+	}
+	if len(sections.Options) != 2 || sections.Options[0].Value != "http" || sections.Options[1].Value != "https" {
+		t.Fatalf("gateway sections = %+v", sections.Options)
+	}
+	if sections.Options[1].Detail != "HTTPS :443" {
+		t.Errorf("https detail = %q", sections.Options[1].Detail)
+	}
+	missingParent, err := reg.Resolve(ctx, uc, "gatewaySections", "default", "", 0, nil)
+	if err != nil {
+		t.Fatalf("Resolve missing parent: %v", err)
+	}
+	if len(missingParent.Options) != 0 || missingParent.Hint == "" {
+		t.Errorf("missing parent result = %+v, want empty options and a hint", missingParent)
+	}
+
+	// ConfigMap keys depend on the selected ConfigMap in the namespace.
+	typed := k8sfake.NewSimpleClientset(&corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "epp-config", Namespace: "default"},
+		Data:       map[string]string{"plugins.yaml": "a", "b.yaml": "b"},
+	})
+	keys, err := reg.Resolve(ctx, &auth.UserClients{Typed: typed}, "configMapKeys", "default", "", 0, map[string]string{
+		"configMap": "epp-config",
+	})
+	if err != nil {
+		t.Fatalf("Resolve configMapKeys: %v", err)
+	}
+	if len(keys.Options) != 2 || keys.Options[0].Value != "b.yaml" || keys.Options[1].Value != "plugins.yaml" {
+		t.Errorf("config map keys = %+v", keys.Options)
+	}
+	noConfigMap, err := reg.Resolve(ctx, &auth.UserClients{Typed: typed}, "configMapKeys", "default", "", 0, nil)
+	if err != nil {
+		t.Fatalf("Resolve missing configMap: %v", err)
+	}
+	if len(noConfigMap.Options) != 0 || noConfigMap.Hint == "" {
+		t.Errorf("missing configmap result = %+v", noConfigMap)
 	}
 }
