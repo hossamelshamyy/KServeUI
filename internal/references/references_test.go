@@ -335,3 +335,65 @@ func TestResolveDependentReferences(t *testing.T) {
 		t.Errorf("missing configmap result = %+v", noConfigMap)
 	}
 }
+
+func TestResolveLLMInferenceServiceConfigsAcrossNamespaces(t *testing.T) {
+	scheme := runtime.NewScheme()
+	listKinds := map[schema.GroupVersionResource]string{
+		{Group: "serving.kserve.io", Version: "v1alpha2", Resource: "llminferenceserviceconfigs"}: "LLMInferenceServiceConfigList",
+	}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, listKinds,
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "serving.kserve.io/v1alpha2",
+			"kind":       "LLMInferenceServiceConfig",
+			"metadata":   map[string]any{"name": "team-template", "namespace": "team-a"},
+		}},
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "serving.kserve.io/v1alpha2",
+			"kind":       "LLMInferenceServiceConfig",
+			"metadata":   map[string]any{"name": "shared-template", "namespace": "team-a"},
+		}},
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "serving.kserve.io/v1alpha2",
+			"kind":       "LLMInferenceServiceConfig",
+			"metadata":   map[string]any{"name": "kserve-config-llm-template", "namespace": "kserve"},
+		}},
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "serving.kserve.io/v1alpha2",
+			"kind":       "LLMInferenceServiceConfig",
+			"metadata":   map[string]any{"name": "shared-template", "namespace": "kserve"},
+		}},
+	)
+	reg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	uc := &auth.UserClients{Dynamic: dyn}
+	ctx := context.Background()
+
+	// A service in default sees the system configs from kserve.
+	resolved, err := reg.Resolve(ctx, uc, "llmInferenceServiceConfigs", "default", "", 0, map[string]string{"systemNamespace": "kserve"})
+	if err != nil {
+		t.Fatalf("Resolve default: %v", err)
+	}
+	defaultByName := map[string]string{}
+	for _, option := range resolved.Options {
+		defaultByName[option.Value] = option.Detail
+	}
+	if len(defaultByName) != 2 || defaultByName["kserve-config-llm-template"] != "kserve" || defaultByName["shared-template"] != "kserve" {
+		t.Errorf("default options = %+v", resolved.Options)
+	}
+
+	// A service in team-a sees its own configs first and system configs too,
+	// with a local name taking priority over the same system name.
+	resolved, err = reg.Resolve(ctx, uc, "llmInferenceServiceConfigs", "team-a", "", 0, map[string]string{"systemNamespace": "kserve"})
+	if err != nil {
+		t.Fatalf("Resolve team-a: %v", err)
+	}
+	byName := map[string]string{}
+	for _, option := range resolved.Options {
+		byName[option.Value] = option.Detail
+	}
+	if len(byName) != 3 || byName["team-template"] != "team-a" || byName["shared-template"] != "team-a" || byName["kserve-config-llm-template"] != "kserve" {
+		t.Errorf("team-a options = %+v", resolved.Options)
+	}
+}

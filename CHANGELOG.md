@@ -8,6 +8,19 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.4] - 2026-12-27
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Fixed
+
+- **LLMInferenceServiceConfig dropdown**: `spec.baseRefs[].name` now lists
+  configs from the service namespace and falls back to the `kserve` system
+  namespace, matching KServe's lookup order. Built-in configs such as
+  `kserve-config-llm-template` are selectable from a dropdown instead of
+  falling back to free text when the service namespace has no configs.
+
 ## [0.21.0-ui.3] - 2026-12-27
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -192,7 +205,8 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...HEAD
+[0.21.0-ui.4]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...v0.21.0-ui.4
 [0.21.0-ui.3]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...v0.21.0-ui.3
 [0.21.0-ui.2]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0...v0.21.0-ui.2
 [0.21.0]: https://github.com/hossamelshamyy/KServeUI/releases/tag/v0.21.0

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0-ui.3
+  version: 0.21.0-ui.4
   description: |
     HTTP API of the KServe UI backend.
 

@@ -239,6 +239,15 @@ test('warns before a topology change of an existing LLMInferenceService', async 
       timeout: 20_000,
     })
 
+    await page.getByRole('button', { name: 'Add base configurations' }).click()
+    const configRef = page.getByRole('combobox', { name: /^Configuration/ })
+    await configRef.click()
+    await expect(
+      page.getByRole('option', { name: /^kserve-config-llm-template/ }),
+    ).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('option', { name: /^kserve-config-llm-template/ }).click()
+    await expect(configRef).toHaveValue('kserve-config-llm-template')
+
     const topology = page.locator('#field-spec-prefill')
     await expect(topology).toHaveValue('single')
     await expect(page.locator('#field-spec-prefill-template')).toHaveCount(0)

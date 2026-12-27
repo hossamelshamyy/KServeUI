@@ -33,6 +33,9 @@ func (s *Server) handleReference(w http.ResponseWriter, r *http.Request, uc *aut
 			params[key] = values[0]
 		}
 	}
+	if s.opts.KserveNamespace != "" {
+		params["systemNamespace"] = s.opts.KserveNamespace
+	}
 	result, err := s.references.Resolve(r.Context(), uc, id, q.Get("namespace"), q.Get("search"), limit, params)
 	if err != nil {
 		if errors.Is(err, references.ErrUnknown) {

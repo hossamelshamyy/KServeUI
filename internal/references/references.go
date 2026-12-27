@@ -320,6 +320,44 @@ func resolveDependent(ctx context.Context, uc *auth.UserClients, resolver, names
 		if len(result.Options) == 0 && result.Hint == "" {
 			result.Hint = fmt.Sprintf("Gateway %s/%s has no listener sections.", gatewayNamespace, gateway)
 		}
+	case "llmInferenceServiceConfigs":
+		systemNamespace := strings.TrimSpace(params["systemNamespace"])
+		if systemNamespace == "" {
+			systemNamespace = "kserve"
+		}
+		namespaces := make([]string, 0, 2)
+		if namespace != "" {
+			namespaces = append(namespaces, namespace)
+		}
+		if systemNamespace != "" && systemNamespace != namespace {
+			namespaces = append(namespaces, systemNamespace)
+		}
+		if len(namespaces) == 0 {
+			namespaces = append(namespaces, "default")
+		}
+		gvr := schema.GroupVersionResource{Group: "serving.kserve.io", Version: "v1alpha2", Resource: "llminferenceserviceconfigs"}
+		for _, ns := range namespaces {
+			list, err := uc.Dynamic.Resource(gvr).Namespace(ns).List(ctx, metav1.ListOptions{})
+			if err != nil {
+				if apierrors.IsForbidden(err) {
+					result.Forbidden = append(result.Forbidden, forbiddenSource("serving.kserve.io", Source{
+						Group: "serving.kserve.io", Version: "v1alpha2", Resource: "llminferenceserviceconfigs", Scope: "namespace",
+					}, err))
+					continue
+				}
+				if apierrors.IsNotFound(err) {
+					continue
+				}
+				return err
+			}
+			for i := range list.Items {
+				name := list.Items[i].GetName()
+				add(Option{Value: name, Label: name, Detail: ns})
+			}
+		}
+		if len(result.Options) == 0 && len(result.Forbidden) == 0 && result.Hint == "" {
+			result.Hint = fmt.Sprintf("No LLMInferenceServiceConfigs were found in namespaces %s.", strings.Join(namespaces, ", "))
+		}
 	case "configMapKeys":
 		configMap := strings.TrimSpace(params["configMap"])
 		if configMap == "" {

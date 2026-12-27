@@ -105,13 +105,7 @@ entries:
 
   - id: llmInferenceServiceConfigs
     title: LLMInferenceServiceConfigs
-    sources:
-      - group: serving.kserve.io
-        version: v1alpha2
-        resource: llminferenceserviceconfigs
-        scope: namespace
-    valuePath: metadata.name
-    labelPath: metadata.name
+    resolver: llmInferenceServiceConfigs
 
   - id: gateways
     title: Gateways

@@ -99,6 +99,7 @@ The KServe UI version matches the KServe version it is built from.
 
 | KServe UI      | KServe   |
 | -------------- | -------- |
+| `0.21.0-ui.4`  | `0.21.0` |
 | `0.21.0-ui.3`  | `0.21.0` |
 | `0.21.0-ui.2`  | `0.21.0` |
 | `0.21.x`       | `0.21.x` |
@@ -139,7 +140,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.3 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.4 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```
