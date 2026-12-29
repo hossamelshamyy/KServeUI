@@ -5,11 +5,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { Check, Copy, RefreshCw, Trash2 } from 'lucide-react'
 import * as yaml from 'js-yaml'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
 import { api } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import { useCatalog, useOwned, useResource } from '@/api/hooks'
+import { useCatalog, useDiscovery, useOwned, useResource } from '@/api/hooks'
 import {
   groupSegment,
   namespaceSegment,
@@ -41,7 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/design-system/ui/tab
 import { useAuth } from '@/features/auth/AuthContext'
 import { canDo } from '@/features/auth/permissions'
 import { QueryError } from '@/features/common/QueryError'
-import { findCatalogResource, sectionForResource } from '@/lib/catalog'
+import { findCatalogResource, findDiscovered, sectionForResource } from '@/lib/catalog'
 import { isImmutableSelectorError, immutableSelectorRemediation } from '@/lib/kubeErrors'
 import { getConditions, resourceAge, resourceUrl } from '@/lib/resource'
 import { MetricsPanel } from '@/features/metrics/MetricsPanel'
@@ -50,6 +50,8 @@ import { EventsTable } from './EventsTable'
 import { ResourceActions } from './ResourceActions'
 import { OwnedResourcesPanel } from './OwnedResourcesPanel'
 import { StatusBadge } from './StatusBadge'
+
+const AssemblyView = lazy(() => import('./AssemblyView'))
 
 function nested(value: unknown, ...keys: string[]): unknown {
   let current: unknown = value
@@ -120,9 +122,11 @@ export function ResourceDetailPage() {
   const name = params?.name ?? ''
 
   const { data: catalog } = useCatalog()
+  const { data: discovery } = useDiscovery()
   const entry = findCatalogResource(catalog, gvr)
+  const discovered = findDiscovered(discovery, gvr.group, gvr.resource)
   const section = sectionForResource(catalog, gvr)
-  const kind = entry?.kind ?? gvr.resource
+  const kind = entry?.kind ?? discovered?.kind ?? gvr.resource
 
   const query = useResource(gvr, namespace, name)
   const auth = useAuth()
@@ -371,8 +375,11 @@ export function ResourceDetailPage() {
             <span>Created {resourceAge(resource)} ago</span>
           )}
         </div>
-        {entry?.description && (
-          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        {(entry?.description || (!entry && discovered)) && (
+          <p className="max-w-3xl text-sm text-neutral-dark">
+            {entry?.description ??
+              `Custom resource ${discovered?.kind ?? kind} from ${gvr.group}/${gvr.version}. Edit it as YAML; no schema-driven form is embedded for this CRD.`}
+          </p>
         )}
       </header>
 
@@ -477,6 +484,7 @@ export function ResourceDetailPage() {
             <TabsTrigger value="yaml">YAML</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
             <TabsTrigger value="workloads">Workloads and pods</TabsTrigger>
+            {namespace !== '' && <TabsTrigger value="assembly">Assembly</TabsTrigger>}
             {(kind === 'InferenceService' || kind === 'LLMInferenceService') && (
               <>
                 <TabsTrigger value="playground">Playground</TabsTrigger>
@@ -496,6 +504,22 @@ export function ResourceDetailPage() {
           <TabsContent value="workloads">
             <OwnedResourcesPanel gvr={gvr} namespace={namespace} name={name} />
           </TabsContent>
+          {namespace !== '' && (
+            <TabsContent value="assembly">
+              <Suspense
+                fallback={
+                  <Card>
+                    <CardContent className="flex flex-col gap-3 p-5" aria-busy="true">
+                      <Skeleton className="h-8 w-48" />
+                      <Skeleton className="h-96 w-full" />
+                    </CardContent>
+                  </Card>
+                }
+              >
+                <AssemblyView gvr={gvr} namespace={namespace} name={name} kind={kind} />
+              </Suspense>
+            </TabsContent>
+          )}
           {(kind === 'InferenceService' || kind === 'LLMInferenceService') && resource && (
             <>
               <TabsContent value="playground">

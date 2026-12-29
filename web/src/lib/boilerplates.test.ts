@@ -27,6 +27,11 @@ const starts: Record<string, string> = {
   inferencePoolSpec: 'spec.router.scheduler.pool.spec',
 }
 
+const localModelStarts: Record<string, string> = {
+  localModelPersistentVolumeClaimSpec: 'spec.persistentVolumeClaimSpec',
+  localModelPersistentVolumeSpec: 'spec.persistentVolumeSpec',
+}
+
 describe('boilerplates', () => {
   it('provides a schema-valid starter for every JSON template field', () => {
     for (const [key, fieldPath] of Object.entries(starts)) {
@@ -36,6 +41,25 @@ describe('boilerplates', () => {
       expect(schema, fieldPath).toBeDefined()
       const issues = validateResource(toAjvSchema(schema), value)
       expect(issues, `${key} at ${fieldPath}`).toEqual([])
+    }
+  })
+
+  it('provides schema-valid LocalModel node group PV and PVC starters', () => {
+    const nodeGroupSchema = JSON.parse(
+      fs.readFileSync(
+        schemaPath.replace(
+          'llminferenceservices.v1alpha2.json',
+          'localmodelnodegroups.v1alpha1.json',
+        ),
+        'utf8',
+      ),
+    ).openAPIV3Schema as JsonObject
+    for (const [key, fieldPath] of Object.entries(localModelStarts)) {
+      const value = getBoilerplate(key)
+      expect(value, key).toBeDefined()
+      const schema = schemaAtPath(nodeGroupSchema, fieldPath.split('.'))
+      expect(schema, fieldPath).toBeDefined()
+      expect(validateResource(toAjvSchema(schema), value), key).toEqual([])
     }
   })
 

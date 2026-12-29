@@ -17,6 +17,8 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { useAuth } from '@/features/auth/AuthContext'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ModelsPage } from '@/features/models/ModelsPage'
+import { ModelCachePage } from '@/features/models/ModelCachePage'
+import { AllCRDsPage } from '@/features/crds/AllCRDsPage'
 import { ResourceFormPage } from '@/features/create/ResourceFormPage'
 import { ResourceDetailPage } from '@/features/resources/ResourceDetailPage'
 import { ResourceListPage } from '@/features/resources/ResourceListPage'
@@ -103,6 +105,18 @@ const modelsRoute = createRoute({
   component: ModelsPage,
 })
 
+const modelCacheRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/models/cache',
+  component: ModelCachePage,
+})
+
+const allCrdsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/crds',
+  component: AllCRDsPage,
+})
+
 const resourceListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/k/$group/$version/$resource',
@@ -136,6 +150,8 @@ export const routeTree = rootRoute.addChildren([
   loginRoute,
   settingsRoute,
   modelsRoute,
+  modelCacheRoute,
+  allCrdsRoute,
   resourceListRoute,
   resourceDetailRoute,
   resourceCreateRoute,

@@ -8,6 +8,65 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.5] - 2026-12-29
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Added
+
+- **LocalModel cache tooling**: `make dev-cluster` now installs the official
+  KServe v0.21 LocalModel addon (controller, node agent and the four LocalModel
+  CRDs) and labels the first node for the agent. Cluster checks report the
+  addon, its controller and node agent. A new **Model cache** page
+  (`/models/cache`) summarises ready caches, copies, storage and nodes and
+  lists `LocalModelCache`, `LocalModelNamespaceCache`, `LocalModelNodeGroup`
+  and `LocalModelNode`. `LocalModelCache.spec.nodeGroups` is a reference-array
+  picker fed by existing node groups, the LocalModel forms use a guided
+  two-step wizard, and the LocalModelNodeGroup JSON fields have validated
+  PersistentVolumeClaim and local PersistentVolume starter templates.
+- **All CRDs and YAML-only CRD forms**: new endpoints `GET /api/v1/cluster/crds`
+  and expanded discovery expose every installed CustomResourceDefinition. A new
+  **All CRDs** page (`/crds`) has search, API group and scope filters. The
+  curated catalog now also includes Gateway API (`GRPCRoute`, `TLSRoute`,
+  `ReferenceGrant`, `ListenerSet`), llm-d (`InferenceObjective`,
+  `InferenceModelRewrite`) and workload entries with descriptions. CRDs
+  without an embedded schema are browsed, listed and created/edited/cloned via
+  a YAML-only form with server-side dry-run and strict field validation plus
+  RBAC hints.
+- **EndpointPickerConfig (EPP) builder**: LLMInferenceService and
+  LLMInferenceServiceConfig routing forms now edit
+  `spec.router.scheduler.config.inline`. The builder covers presets (KServe
+  single-profile, KServe P/D, prefix-cache, flow control and empty), plugins,
+  feature gates, request handling, flow control, scheduling profiles,
+  data layer and YAML, preserving unknown fields. It validates plugin/profile
+  references, pickers and weights and shows a plain-language summary plus an
+  accessible request-flow diagram.
+- **3D exploded assembly view**: new endpoint
+  `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
+  returns nodes (with pod containers) and typed edges for owned/referenced
+  workloads, pods, services, routes, gateways, inference routing, autoscalers,
+  configs and pools. A lazy-loaded Three.js/React Three Fiber **Assembly** tab
+  renders the resource as the base of an exploded stack with layer toggles,
+  explosion and auto-rotation controls, and a node inspector. An always
+  available accessible 2D table and relationship list mirrors the graph, and
+  WebGL failures degrade to that fallback.
+- **Richer dashboards**: new endpoint `GET /api/v1/dashboard/overview`
+  aggregates resource health, pod phases and restarts, event types/reasons,
+  LocalModel cache readiness, ResourceQuota pressure and prioritised insights.
+  The dashboard now shows insight alerts, KPI cards and donut/bar charts for
+  model health, pod phases, event types/reasons, CPU allocation by namespace,
+  cluster utilisation, quota pressure and per-kind health, plus optional
+  Prometheus request-rate and p95 latency trends. The Deployed models page adds
+  model health and kind donuts, top CPU consumers, CPU allocation share and
+  key insights.
+- **Tests and docs**: unit tests for dependent reference arrays, LocalModel
+  starters, CRD browsing, generic YAML forms, EPP validation/summary, graph
+  relationships, dashboard aggregation, assembly layout and charts; integration
+  coverage for the new endpoints; and five new Playwright scenarios (dashboard
+  charts, generic CRD creation, EPP preview/save, 3D assembly and LocalModel
+  node-group creation).
+
 ## [0.21.0-ui.4] - 2026-12-27
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -205,7 +264,8 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.5...HEAD
+[0.21.0-ui.5]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...v0.21.0-ui.5
 [0.21.0-ui.4]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...v0.21.0-ui.4
 [0.21.0-ui.3]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...v0.21.0-ui.3
 [0.21.0-ui.2]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0...v0.21.0-ui.2

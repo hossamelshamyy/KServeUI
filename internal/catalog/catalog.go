@@ -161,6 +161,9 @@ func Load() (*Catalog, error) {
 			return nil, fmt.Errorf("catalog.yaml: unknown section %q for %s", r.Section, r.Kind)
 		}
 		r.KServe = false
+		if r.Description == "" {
+			r.Description = cfg.Descriptions[r.Kind]
+		}
 		sections[idx].Resources = append(sections[idx].Resources, r)
 	}
 

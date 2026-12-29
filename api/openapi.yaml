@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0-ui.4
+  version: 0.21.0-ui.5
   description: |
     HTTP API of the KServe UI backend.
 
@@ -94,6 +94,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClusterChecks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/cluster/crds:
+    get:
+      summary: Installed CustomResourceDefinitions
+      description: |
+        Lists every installed CustomResourceDefinition with its versions,
+        preferred version and scope so the UI can browse resources outside
+        the curated KServe catalog. Uses the logged-in user's permissions.
+      responses:
+        '200':
+          description: Installed CRDs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CRDList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/dashboard/overview:
+    get:
+      summary: Aggregated dashboard insights
+      description: |
+        Best-effort aggregation of resource health, workload phases, events,
+        LocalModel cache readiness and quota utilisation. Sources that are
+        missing or forbidden are skipped.
+      parameters:
+        - name: namespace
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Restrict namespaced data to this namespace. Empty means all namespaces.
+      responses:
+        '200':
+          description: Dashboard overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/KubernetesError'
+  /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph:
+    parameters:
+      - $ref: '#/components/parameters/group'
+      - $ref: '#/components/parameters/version'
+      - $ref: '#/components/parameters/resource'
+      - $ref: '#/components/parameters/namespacePath'
+      - $ref: '#/components/parameters/name'
+    get:
+      summary: Relationship graph of a resource and its related objects
+      description: |
+        Returns nodes and labelled edges for the 3D assembly view. Nodes
+        include controller-owned workloads, pods with containers, services,
+        routes, gateways, autoscalers, configs and inference pools where
+        referenced.
+      responses:
+        '200':
+          description: Resource relationship graph
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnedGraph'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -962,6 +1030,226 @@ components:
                 enum: [ok, warning, error, info]
               message:
                 type: string
+    CRDList:
+      type: object
+      required: [crds]
+      properties:
+        crds:
+          type: array
+          items:
+            $ref: '#/components/schemas/CRDInfo'
+    CRDInfo:
+      type: object
+      required: [group, kind, plural, scope, versions, storageVersion, preferredVersion]
+      properties:
+        group:
+          type: string
+        kind:
+          type: string
+        plural:
+          type: string
+        scope:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+        storageVersion:
+          type: string
+        preferredVersion:
+          type: string
+        shortNames:
+          type: array
+          items:
+            type: string
+    DashboardOverview:
+      type: object
+      required: [resourceHealth, workloads, events, cache, quotas, insights]
+      properties:
+        namespace:
+          type: string
+        resourceHealth:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceHealth'
+        workloads:
+          $ref: '#/components/schemas/WorkloadSummary'
+        events:
+          $ref: '#/components/schemas/EventSummary'
+        cache:
+          $ref: '#/components/schemas/CacheSummary'
+        quotas:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotaUsage'
+        insights:
+          type: array
+          items:
+            $ref: '#/components/schemas/Insight'
+    ResourceHealth:
+      type: object
+      required: [kind, total, ready, notReady, unknown]
+      properties:
+        kind:
+          type: string
+        total:
+          type: integer
+        ready:
+          type: integer
+        notReady:
+          type: integer
+        unknown:
+          type: integer
+    NameCount:
+      type: object
+      required: [name, count]
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+    WorkloadSummary:
+      type: object
+      required: [total, ready, unready, restarts, phases]
+      properties:
+        total:
+          type: integer
+        ready:
+          type: integer
+        unready:
+          type: integer
+        restarts:
+          type: integer
+        phases:
+          type: array
+          items:
+            $ref: '#/components/schemas/NameCount'
+    EventSummary:
+      type: object
+      required: [total, warnings, types, reasons]
+      properties:
+        total:
+          type: integer
+        warnings:
+          type: integer
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/NameCount'
+        reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/NameCount'
+    CacheSummary:
+      type: object
+      required: [installed, caches, readyCaches, namespaceCaches, nodes, nodesWithModels]
+      properties:
+        installed:
+          type: boolean
+        caches:
+          type: integer
+        readyCaches:
+          type: integer
+        namespaceCaches:
+          type: integer
+        nodes:
+          type: integer
+        nodesWithModels:
+          type: integer
+    QuotaUsage:
+      type: object
+      required: [namespace, name, resource, used, hard, percent]
+      properties:
+        namespace:
+          type: string
+        name:
+          type: string
+        resource:
+          type: string
+        used:
+          type: string
+        hard:
+          type: string
+        percent:
+          type: number
+    Insight:
+      type: object
+      required: [id, severity, title, detail]
+      properties:
+        id:
+          type: string
+        severity:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+    OwnedGraph:
+      type: object
+      required: [target, nodes, edges]
+      properties:
+        target:
+          $ref: '#/components/schemas/GraphNode'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphEdge'
+    GraphNode:
+      type: object
+      required: [id, group, version, resource, kind, name, layer, state]
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+        version:
+          type: string
+        resource:
+          type: string
+        kind:
+          type: string
+        namespace:
+          type: string
+        name:
+          type: string
+        layer:
+          type: string
+        state:
+          type: string
+        detail:
+          type: string
+        containers:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraphContainer'
+    GraphContainer:
+      type: object
+      required: [name, ready]
+      properties:
+        name:
+          type: string
+        image:
+          type: string
+        ready:
+          type: boolean
+        restartCount:
+          type: integer
+    GraphEdge:
+      type: object
+      required: [from, to, type]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        type:
+          type: string
+        evidence:
+          type: string
     OwnedResources:
       type: object
       required: [items, namespace]

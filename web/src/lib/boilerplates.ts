@@ -67,6 +67,43 @@ const httpRouteSpec = (): unknown => ({
   ],
 })
 
+const localModelPersistentVolumeClaimSpec = (): unknown => ({
+  accessModes: ['ReadWriteOnce'],
+  storageClassName: 'standard',
+  resources: {
+    requests: {
+      storage: '1Gi',
+    },
+  },
+})
+
+const localModelPersistentVolumeSpec = (): unknown => ({
+  capacity: {
+    storage: '1Gi',
+  },
+  accessModes: ['ReadWriteOnce'],
+  storageClassName: 'standard',
+  persistentVolumeReclaimPolicy: 'Delete',
+  local: {
+    path: '/models',
+  },
+  nodeAffinity: {
+    required: {
+      nodeSelectorTerms: [
+        {
+          matchExpressions: [
+            {
+              key: 'kubernetes.io/hostname',
+              operator: 'In',
+              values: ['worker-node-1'],
+            },
+          ],
+        },
+      ],
+    },
+  },
+})
+
 const inferencePoolSpec = (): unknown => ({
   appProtocol: 'http',
   endpointPickerRef: {
@@ -114,6 +151,17 @@ export const boilerplates: Record<string, Boilerplate> = {
     label: 'InferencePool spec starter',
     description: 'A minimal InferencePool spec with a selector, endpoint picker and target port.',
     create: inferencePoolSpec,
+  },
+  localModelPersistentVolumeClaimSpec: {
+    label: 'PersistentVolumeClaim starter',
+    description: 'A ReadWriteOnce PVC with a 1Gi storage request and the standard storage class.',
+    create: localModelPersistentVolumeClaimSpec,
+  },
+  localModelPersistentVolumeSpec: {
+    label: 'Local PersistentVolume starter',
+    description:
+      'A local hostPath volume with a node affinity placeholder, 1Gi capacity and Delete reclaim policy.',
+    create: localModelPersistentVolumeSpec,
   },
 }
 

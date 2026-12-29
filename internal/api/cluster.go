@@ -170,6 +170,81 @@ func (s *Server) handleClusterChecks(w http.ResponseWriter, r *http.Request, uc 
 		})
 	}
 
+	// LocalModel cache controller and node agent. They are optional: a
+	// regular KServe install does not include them.
+	localModelCRDs := []string{"localmodelcaches", "localmodelnamespacecaches", "localmodelnodegroups", "localmodelnodes"}
+	localModelInstalled := true
+	for _, resource := range localModelCRDs {
+		if !hasResource(ctx, uc, "serving.kserve.io/v1alpha1", resource) {
+			localModelInstalled = false
+			break
+		}
+	}
+	if !localModelInstalled {
+		checks = append(checks, clusterCheck{
+			ID: "localmodel", Title: "LocalModel cache", Status: checkStatusWarning,
+			Message: "LocalModel cache CRDs are not installed. Install the KServe LocalModel addon to cache models on nodes.",
+		})
+	} else {
+		addLocalModelCheck := func(id, title, deploymentName string, daemonSet bool) {
+			status := checkStatusWarning
+			var message string
+			if daemonSet {
+				ds, err := uc.Typed.AppsV1().DaemonSets(ns).Get(ctx, deploymentName, metav1.GetOptions{})
+				switch {
+				case apierrors.IsNotFound(err):
+					message = fmt.Sprintf("DaemonSet %s/%s was not found.", ns, deploymentName)
+				case apierrors.IsForbidden(err):
+					message = fmt.Sprintf("Your user may not read DaemonSets in namespace %s.", ns)
+				case err != nil:
+					message = "Could not read the LocalModel node agent DaemonSet: " + err.Error()
+				case ds.Status.NumberReady > 0 && ds.Status.NumberReady >= ds.Status.DesiredNumberScheduled && ds.Status.DesiredNumberScheduled > 0:
+					status = checkStatusOK
+					message = fmt.Sprintf("DaemonSet %s/%s is ready on %d node(s).", ns, deploymentName, ds.Status.NumberReady)
+				default:
+					message = fmt.Sprintf("DaemonSet %s/%s has %d of %d nodes ready.", ns, deploymentName, ds.Status.NumberReady, ds.Status.DesiredNumberScheduled)
+				}
+			} else {
+				deploy, err := uc.Typed.AppsV1().Deployments(ns).Get(ctx, deploymentName, metav1.GetOptions{})
+				switch {
+				case apierrors.IsNotFound(err):
+					message = fmt.Sprintf("Deployment %s/%s was not found.", ns, deploymentName)
+				case apierrors.IsForbidden(err):
+					message = fmt.Sprintf("Your user may not read Deployments in namespace %s.", ns)
+				case err != nil:
+					message = "Could not read the LocalModel controller Deployment: " + err.Error()
+				default:
+					available := false
+					for _, condition := range deploy.Status.Conditions {
+						if condition.Type == "Available" && condition.Status == corev1.ConditionTrue {
+							available = true
+							break
+						}
+					}
+					if available {
+						status = checkStatusOK
+						message = fmt.Sprintf("Deployment %s/%s is available.", ns, deploymentName)
+					} else {
+						message = fmt.Sprintf("Deployment %s/%s exists but is not available yet.", ns, deploymentName)
+					}
+				}
+			}
+			checks = append(checks, clusterCheck{ID: id, Title: title, Status: status, Message: message})
+		}
+		addLocalModelCheck("localmodel-controller", "LocalModel cache controller", "kserve-localmodel-controller-manager", false)
+		addLocalModelCheck("localmodel-agent", "LocalModel node agent", "kserve-localmodelnode-agent", true)
+		summaryStatus := checkStatusOK
+		summaryMessage := "LocalModel cache CRDs, controller and node agent are ready."
+		for _, check := range checks[len(checks)-2:] {
+			if check.Status != checkStatusOK {
+				summaryStatus = checkStatusWarning
+				summaryMessage = check.Message
+				break
+			}
+		}
+		checks = append(checks, clusterCheck{ID: "localmodel", Title: "LocalModel cache", Status: summaryStatus, Message: summaryMessage})
+	}
+
 	// Dependencies
 	addons := []struct {
 		id, title, groupVersion, resource, missingStatus, missingMessage, presentMessage string

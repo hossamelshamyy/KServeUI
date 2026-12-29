@@ -10,11 +10,14 @@ import type {
   Catalog,
   CatalogResource,
   ClusterChecks,
+  CRDList,
+  DashboardOverview,
   Discovery,
   Gvr,
   KubeList,
   KubeResource,
   OpenAPISchema,
+  OwnedGraph,
   OwnedResources,
   Placement,
   PrometheusResponse,
@@ -48,6 +51,10 @@ export const queryKeys = {
     ['events', namespace, name, kind] as const,
   owned: (gvr: Gvr, namespace: string, name: string) =>
     ['owned', gvr.group, gvr.version, gvr.resource, namespace, name] as const,
+  ownedGraph: (gvr: Gvr, namespace: string, name: string) =>
+    ['owned-graph', gvr.group, gvr.version, gvr.resource, namespace, name] as const,
+  crds: ['cluster-crds'] as const,
+  dashboard: (namespace: string) => ['dashboard-overview', namespace] as const,
 }
 
 function resourcePath(gvr: Gvr): string {
@@ -83,6 +90,27 @@ export function useClusterChecks() {
     queryKey: queryKeys.checks,
     queryFn: () => api.get<ClusterChecks>('/cluster/checks'),
     staleTime: 30_000,
+  })
+}
+
+export function useCRDs(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.crds,
+    queryFn: () => api.get<CRDList>('/cluster/crds'),
+    staleTime: 60_000,
+    enabled,
+  })
+}
+
+export function useDashboardOverview(namespace: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.dashboard(namespace),
+    queryFn: () =>
+      api.get<DashboardOverview>('/dashboard/overview', {
+        params: { namespace: namespace || undefined },
+      }),
+    staleTime: 15_000,
+    enabled,
   })
 }
 
@@ -182,6 +210,22 @@ export function useOwned(
     queryFn: () =>
       api.get<OwnedResources>(
         `/owned/${groupSegment(gvr.group)}/${gvr.version}/${gvr.resource}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
+      ),
+    enabled: (options.enabled ?? true) && namespace !== '' && name !== '',
+  })
+}
+
+export function useOwnedGraph(
+  gvr: Gvr,
+  namespace: string,
+  name: string,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: queryKeys.ownedGraph(gvr, namespace, name),
+    queryFn: () =>
+      api.get<OwnedGraph>(
+        `/owned/${groupSegment(gvr.group)}/${gvr.version}/${gvr.resource}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/graph`,
       ),
     enabled: (options.enabled ?? true) && namespace !== '' && name !== '',
   })

@@ -406,4 +406,50 @@ describe('SchemaField', () => {
       expect(state.spec.section).toBeUndefined()
     })
   })
+  it('selects existing options and typed values for reference arrays', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            id: 'localModelNodeGroups',
+            options: [
+              { value: 'workers', label: 'workers' },
+              { value: 'gpu-nodes', label: 'gpu-nodes' },
+            ],
+          }),
+          { status: 200 },
+        ),
+    )
+    const overlay: Overlay = {
+      kind: 'Test',
+      sections: [],
+      fields: {
+        'spec.nodeGroups': {
+          label: 'Node groups',
+          widget: 'reference-array',
+          reference: 'localModelNodeGroups',
+        },
+      },
+    }
+    const user = userEvent.setup()
+    withQuery(
+      <Harness
+        schema={{ type: 'array', items: { type: 'string' } }}
+        path={['spec', 'nodeGroups']}
+        name="nodeGroups"
+        overlay={overlay}
+      />,
+    )
+    const combobox = await screen.findByRole('combobox', { name: 'Node groups' })
+    await user.click(combobox)
+    await user.click(await screen.findByRole('option', { name: 'workers' }))
+    expect(values().spec).toEqual({ nodeGroups: ['workers'] })
+
+    await user.click(screen.getByRole('button', { name: 'Remove workers' }))
+    expect(values().spec).toEqual({})
+
+    const nextCombobox = screen.getByRole('combobox', { name: 'Node groups' })
+    await user.type(nextCombobox, 'custom-group{Enter}')
+    await waitFor(() => expect(values().spec).toEqual({ nodeGroups: ['custom-group'] }))
+  })
 })

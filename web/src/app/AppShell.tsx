@@ -218,6 +218,16 @@ function Sidebar() {
               Deployed models
             </Link>
           </li>
+          <li>
+            <Link to="/models/cache" className={navLinkClass}>
+              Model cache
+            </Link>
+          </li>
+          <li>
+            <Link to="/crds" className={navLinkClass}>
+              All CRDs
+            </Link>
+          </li>
         </ul>
       </div>
       {navigation.map((section) => (

@@ -4,7 +4,15 @@
 import type { JsonObject } from './schemaPath'
 import { schemaProperties } from './schemaPath'
 
-export type Widget = 'reference' | 'accelerator' | 'json' | 'textarea' | 'topology' | 'placement'
+export type Widget =
+  | 'reference'
+  | 'reference-array'
+  | 'epp'
+  | 'accelerator'
+  | 'json'
+  | 'textarea'
+  | 'topology'
+  | 'placement'
 
 export interface VisibleWhen {
   path: string
@@ -359,6 +367,11 @@ const llmFields: Record<string, FieldOverlay> = {
     referenceParams: { configMap: 'name' },
     help: 'Data key inside the selected ConfigMap that holds the endpoint picker configuration.',
   },
+  'spec.router.scheduler.config.inline': {
+    label: 'Endpoint Picker (EPP) configuration',
+    widget: 'epp',
+    help: 'Inline EndpointPickerConfig read by EPP at startup. Leave empty to use the referenced ConfigMap or the KServe default.',
+  },
   'spec.router.scheduler.replicas': { label: 'Scheduler replicas' },
   'spec.template': {
     label: 'Pod template (JSON object)',
@@ -448,6 +461,7 @@ const llmInferenceService: Overlay = {
         'spec.router.scheduler.pool.ref.name',
         'spec.router.scheduler.config.ref.name',
         'spec.router.scheduler.config.ref.key',
+        'spec.router.scheduler.config.inline',
         'spec.router.scheduler.replicas',
       ],
     },
@@ -674,6 +688,7 @@ const llmInferenceServiceConfig: Overlay = {
         'spec.router.scheduler.pool.ref.name',
         'spec.router.scheduler.config.ref.name',
         'spec.router.scheduler.config.ref.key',
+        'spec.router.scheduler.config.inline',
         'spec.router.scheduler.replicas',
       ],
     },
@@ -716,20 +731,30 @@ const localModelFields: Record<string, FieldOverlay> = {
   },
   'spec.nodeGroups': {
     label: 'Node groups',
-    help: 'Names of the nodes or node groups that cache the model.',
+    widget: 'reference-array',
+    reference: 'localModelNodeGroups',
+    help: 'LocalModelNodeGroups that cache the model. Select existing groups or type names to add.',
   },
   'spec.serviceAccountName': {
     label: 'Service account',
     widget: 'reference',
     reference: 'serviceAccounts',
   },
-  'spec.storage': { label: 'Storage (JSON object)', widget: 'json' },
+  'spec.storage': {
+    label: 'Storage',
+    widget: 'json',
+    help: 'Optional storage credentials reference: a secret key and its parameters (for example key: s3, parameters: {bucket: ...}).',
+  },
 }
 
 const localModelCache: Overlay = {
   kind: 'LocalModelCache',
   hideUnlisted: true,
   sections: localModelSections(false),
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'model', title: 'Model and nodes', sections: ['model'] },
+  ],
   fields: localModelFields,
 }
 
@@ -737,6 +762,10 @@ const localModelNamespaceCache: Overlay = {
   kind: 'LocalModelNamespaceCache',
   hideUnlisted: true,
   sections: localModelSections(true),
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'model', title: 'Model and nodes', sections: ['model'] },
+  ],
   fields: localModelFields,
 }
 
@@ -756,8 +785,15 @@ const localModelNodeGroup: Overlay = {
     'spec.persistentVolumeClaimSpec': {
       label: 'PersistentVolumeClaim spec (JSON object)',
       widget: 'json',
+      help: 'PVC template created for each LocalModelCache on every node in this group.',
+      boilerplate: 'localModelPersistentVolumeClaimSpec',
     },
-    'spec.persistentVolumeSpec': { label: 'PersistentVolume spec (JSON object)', widget: 'json' },
+    'spec.persistentVolumeSpec': {
+      label: 'PersistentVolume spec (JSON object)',
+      widget: 'json',
+      help: 'Local PersistentVolume template. Set nodeAffinity to the nodes that host the model directory.',
+      boilerplate: 'localModelPersistentVolumeSpec',
+    },
   },
 }
 

@@ -52,8 +52,9 @@ export function ResourceListPage() {
   const auth = useAuth()
   const targetRulesNamespace = clusterScoped ? 'default' : namespace || 'default'
   const rulesCurrent = auth.rulesNamespace === targetRulesNamespace
+  const creatable = Boolean(entry || discovered)
   const canCreate =
-    Boolean(entry) &&
+    creatable &&
     rulesCurrent &&
     auth.rulesStatus !== 'error' &&
     canDo(auth.resourceRules, 'create', gvr.group, gvr.resource)
@@ -131,7 +132,7 @@ export function ResourceListPage() {
     setLabelSelector(labelInput.trim())
   }
 
-  const kind = entry?.kind ?? gvr.resource
+  const kind = entry?.kind ?? discovered?.kind ?? gvr.resource
   const items = query.data?.items ?? []
   const showNamespace = !clusterScoped && namespace === ''
 
@@ -151,7 +152,7 @@ export function ResourceListPage() {
             </Badge>
             {clusterScoped && <Badge variant="outline">Cluster-scoped</Badge>}
           </div>
-          {entry && (
+          {creatable && (
             <Button
               asChild={canCreate}
               size="sm"
@@ -168,20 +169,23 @@ export function ResourceListPage() {
                   }}
                 >
                   <Plus aria-hidden="true" />
-                  Create {entry.kind}
+                  Create {kind}
                 </Link>
               ) : (
                 <>
                   <Plus aria-hidden="true" />
-                  Create {entry.kind}
+                  Create {kind}
                 </>
               )}
             </Button>
           )}
         </div>
-        {entry && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
-        {entry?.description && (
-          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        {creatable && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
+        {(entry?.description || (!entry && discovered)) && (
+          <p className="max-w-3xl text-sm text-neutral-dark">
+            {entry?.description ??
+              `Custom resource ${discovered?.kind ?? kind} from ${gvr.group}/${gvr.version}. Edit it as YAML; no schema-driven form is embedded for this CRD.`}
+          </p>
         )}
       </header>
 

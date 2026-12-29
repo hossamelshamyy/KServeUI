@@ -1,7 +1,7 @@
 // Copyright 2026 The KServe UI Authors
 // SPDX-License-Identifier: MIT
 
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useReference } from '@/api/hooks'
@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 import { AcceleratorPicker } from '@/features/capacity/AcceleratorPicker'
 import { PlacementEditor } from '@/features/capacity/PlacementEditor'
+import { EppBuilder } from './EppBuilder'
 import { FieldInfo } from './FieldInfo'
 
 export interface SchemaFieldProps {
@@ -468,6 +469,104 @@ function ReferenceField({
   )
 }
 
+function ReferenceArrayField({
+  id,
+  referenceId,
+  label,
+  value,
+  onChange,
+  namespace,
+  invalid,
+  describedBy,
+  optionDescriptions,
+}: {
+  id: string
+  referenceId: string
+  label: string
+  value: unknown
+  onChange: (value: string[] | undefined) => void
+  namespace: string
+  invalid?: boolean
+  describedBy?: string
+  optionDescriptions?: Record<string, string>
+}) {
+  const items = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item !== '')
+    : []
+  const query = useReference(referenceId, namespace)
+  const options = query.data?.options ?? []
+  const comboboxOptions: ComboboxOption[] = options.map((option) => ({
+    value: option.value,
+    label: option.label,
+    detail: option.detail,
+    description:
+      optionDescriptions?.[option.value] ??
+      `Allowed value: ${option.value}${option.detail ? ` — ${option.detail}` : ''}`,
+  }))
+  const add = (next: string | undefined) => {
+    const clean = next?.trim()
+    if (!clean || items.includes(clean)) {
+      return
+    }
+    onChange([...items, clean])
+  }
+  const remove = (item: string) => {
+    const next = items.filter((candidate) => candidate !== item)
+    onChange(next.length > 0 ? next : undefined)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {items.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label={`Selected ${label.toLowerCase()}`}>
+          {items.map((item) => (
+            <li
+              key={item}
+              className="inline-flex items-center gap-1 rounded-badge border border-border bg-neutral-light px-2 py-1 text-xs font-semibold"
+            >
+              {item}
+              <button
+                type="button"
+                aria-label={`Remove ${item}`}
+                className="rounded-full p-0.5 hover:bg-card focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() => remove(item)}
+              >
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Combobox
+        key={`${referenceId}-${items.length}-${namespace}`}
+        id={id}
+        value=""
+        options={comboboxOptions.filter((option) => !items.includes(option.value))}
+        onChange={add}
+        placeholder={
+          query.isPending ? 'Loading options…' : `Select or type ${label.toLowerCase()}…`
+        }
+        emptyMessage="No matching options; type a name and press Enter."
+        clearable={false}
+        commitOnChange={false}
+        loading={query.isFetching}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+      />
+      {query.data?.hint && <p className="text-xs text-neutral-dark">{query.data.hint}</p>}
+      {query.isError && (
+        <p className="text-xs text-neutral-dark">
+          Options could not be loaded; type a name and press Enter, or add values in the YAML tab.
+        </p>
+      )}
+      {!query.isPending && !query.isError && options.length === 0 && (
+        <p className="text-xs text-neutral-dark">
+          No existing {label.toLowerCase()} found; type a name and press Enter.
+        </p>
+      )}
+    </div>
+  )
+}
+
 function isWideSchema(schema: JsonObject, field: FieldOverlay | undefined): boolean {
   if (
     field?.widget === 'json' ||
@@ -754,6 +853,47 @@ export function SchemaField(props: SchemaFieldProps) {
           describedBy={describedBy}
           clearable={!required}
           referenceParams={referenceParams}
+          optionDescriptions={fieldOverlay?.optionDescriptions}
+        />
+      </FieldShell>
+    )
+  }
+
+  if (widget === 'epp') {
+    return (
+      <FieldShell
+        id={id}
+        label={label}
+        required={required}
+        help={help}
+        messages={messages}
+        tooltip={tooltip}
+      >
+        <EppBuilder value={value} onChange={(next) => setValue(next)} />
+      </FieldShell>
+    )
+  }
+
+  if (widget === 'reference-array') {
+    const referenceId = fieldOverlay?.reference ?? name
+    return (
+      <FieldShell
+        id={id}
+        label={label}
+        required={required}
+        help={help}
+        messages={messages}
+        tooltip={tooltip}
+      >
+        <ReferenceArrayField
+          id={id}
+          referenceId={referenceId}
+          label={label}
+          value={value}
+          onChange={(next) => setValue(next)}
+          namespace={namespace}
+          invalid={invalid}
+          describedBy={describedBy}
           optionDescriptions={fieldOverlay?.optionDescriptions}
         />
       </FieldShell>

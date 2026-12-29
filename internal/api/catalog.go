@@ -60,10 +60,10 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request, uc *aut
 	}
 
 	type catalogKey struct{ group, resource string }
-	wanted := map[catalogKey]bool{}
 	// Catalog versions win over the group default: for KServe resources the
 	// catalog lists the storage version, which is what the UI creates and
-	// edits with.
+	// edits with. Resources outside the catalog are still discovered so the
+	// UI can browse any installed CRD.
 	catalogPreferred := map[catalogKey]string{}
 	for _, res := range s.catalog.Resources() {
 		group := res.Group
@@ -71,7 +71,6 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request, uc *aut
 			group = ""
 		}
 		key := catalogKey{group, res.Resource}
-		wanted[key] = true
 		if res.Version != "" {
 			if _, exists := catalogPreferred[key]; !exists {
 				catalogPreferred[key] = res.Version
@@ -102,10 +101,10 @@ func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request, uc *aut
 			if strings.Contains(apiResource.Name, "/") {
 				continue
 			}
-			key := catalogKey{group, apiResource.Name}
-			if !wanted[key] {
+			if apiResource.Name == "" || apiResource.Kind == "" {
 				continue
 			}
+			key := catalogKey{group, apiResource.Name}
 			score := 0
 			if preferred[group] == version {
 				score = 1

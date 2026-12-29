@@ -250,6 +250,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cluster/crds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Installed CustomResourceDefinitions
+         * @description Lists every installed CustomResourceDefinition with its versions,
+         *     preferred version and scope so the UI can browse resources outside
+         *     the curated KServe catalog. Uses the logged-in user's permissions.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Installed CRDs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CRDList"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                default: components["responses"]["KubernetesError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aggregated dashboard insights
+         * @description Best-effort aggregation of resource health, workload phases, events,
+         *     LocalModel cache readiness and quota utilisation. Sources that are
+         *     missing or forbidden are skipped.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Restrict namespaced data to this namespace. Empty means all namespaces. */
+                    namespace?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dashboard overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DashboardOverview"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                default: components["responses"]["KubernetesError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description API group, for example `serving.kserve.io`. Use `core` for the core API group. */
+                group: components["parameters"]["group"];
+                /** @description API version, for example `v1beta1`. */
+                version: components["parameters"]["version"];
+                /** @description Lowercase plural resource name, for example `inferenceservices`. */
+                resource: components["parameters"]["resource"];
+                /** @description Namespace of the resource, or `-` for cluster-scoped resources. */
+                namespace: components["parameters"]["namespacePath"];
+                /** @description Name of the resource. */
+                name: components["parameters"]["name"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Relationship graph of a resource and its related objects
+         * @description Returns nodes and labelled edges for the 3D assembly view. Nodes
+         *     include controller-owned workloads, pods with containers, services,
+         *     routes, gateways, autoscalers, configs and inference pools where
+         *     referenced.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description API group, for example `serving.kserve.io`. Use `core` for the core API group. */
+                    group: components["parameters"]["group"];
+                    /** @description API version, for example `v1beta1`. */
+                    version: components["parameters"]["version"];
+                    /** @description Lowercase plural resource name, for example `inferenceservices`. */
+                    resource: components["parameters"]["resource"];
+                    /** @description Namespace of the resource, or `-` for cluster-scoped resources. */
+                    namespace: components["parameters"]["namespacePath"];
+                    /** @description Name of the resource. */
+                    name: components["parameters"]["name"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Resource relationship graph */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OwnedGraph"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                default: components["responses"]["KubernetesError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}": {
         parameters: {
             query?: never;
@@ -1450,6 +1605,104 @@ export interface components {
                 status: "ok" | "warning" | "error" | "info";
                 message: string;
             }[];
+        };
+        CRDList: {
+            crds: components["schemas"]["CRDInfo"][];
+        };
+        CRDInfo: {
+            group: string;
+            kind: string;
+            plural: string;
+            scope: string;
+            versions: string[];
+            storageVersion: string;
+            preferredVersion: string;
+            shortNames?: string[];
+        };
+        DashboardOverview: {
+            namespace?: string;
+            resourceHealth: components["schemas"]["ResourceHealth"][];
+            workloads: components["schemas"]["WorkloadSummary"];
+            events: components["schemas"]["EventSummary"];
+            cache: components["schemas"]["CacheSummary"];
+            quotas: components["schemas"]["QuotaUsage"][];
+            insights: components["schemas"]["Insight"][];
+        };
+        ResourceHealth: {
+            kind: string;
+            total: number;
+            ready: number;
+            notReady: number;
+            unknown: number;
+        };
+        NameCount: {
+            name: string;
+            count: number;
+        };
+        WorkloadSummary: {
+            total: number;
+            ready: number;
+            unready: number;
+            restarts: number;
+            phases: components["schemas"]["NameCount"][];
+        };
+        EventSummary: {
+            total: number;
+            warnings: number;
+            types: components["schemas"]["NameCount"][];
+            reasons: components["schemas"]["NameCount"][];
+        };
+        CacheSummary: {
+            installed: boolean;
+            caches: number;
+            readyCaches: number;
+            namespaceCaches: number;
+            nodes: number;
+            nodesWithModels: number;
+        };
+        QuotaUsage: {
+            namespace: string;
+            name: string;
+            resource: string;
+            used: string;
+            hard: string;
+            percent: number;
+        };
+        Insight: {
+            id: string;
+            severity: string;
+            title: string;
+            detail: string;
+        };
+        OwnedGraph: {
+            target: components["schemas"]["GraphNode"];
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+        };
+        GraphNode: {
+            id: string;
+            group: string;
+            version: string;
+            resource: string;
+            kind: string;
+            namespace?: string;
+            name: string;
+            layer: string;
+            state: string;
+            detail?: string;
+            containers?: components["schemas"]["GraphContainer"][];
+        };
+        GraphContainer: {
+            name: string;
+            image?: string;
+            ready: boolean;
+            restartCount?: number;
+        };
+        GraphEdge: {
+            from: string;
+            to: string;
+            type: string;
+            evidence?: string;
         };
         OwnedResources: {
             namespace: string;
