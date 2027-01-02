@@ -198,8 +198,9 @@ test('creates an InferenceService with placement suggestions and clears a refere
   await expect(nodeField).toBeVisible()
   await nodeField.click()
   const nodeOption = page.locator('[cmdk-list]').getByRole('option').first()
+  await expect(nodeOption).toBeVisible()
   const nodeName = (await nodeOption.innerText()).trim()
-  await nodeOption.click()
+  await nodeField.press('Enter')
   await expect(nodeField).toHaveValue(nodeName)
 
   await page.getByRole('button', { name: 'Next' }).click()
@@ -340,6 +341,7 @@ test('completes dependent gateway and ConfigMap configuration fields', async ({ 
 })
 
 test('shows dashboard insights and representative charts', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 })
   await signIn(page)
   await expect(page.getByRole('heading', { name: 'Insights' })).toBeVisible()
   await expect(page.getByRole('figure', { name: 'Model service health' })).toBeVisible()
@@ -348,6 +350,15 @@ test('shows dashboard insights and representative charts', async ({ page }) => {
   await expect(page.getByRole('figure', { name: 'CPU allocation by namespace' })).toBeVisible()
   await expect(page.getByText(/Quota pressure/)).toBeVisible()
   await expect(page.getByText(/Local model cache/).first()).toBeVisible()
+
+  // The shell fills the viewport after the sidebar and dashboard content does
+  // not create horizontal overflow.
+  const mainWidth = await page.locator('main').evaluate((element) => element.clientWidth)
+  expect(mainWidth).toBeGreaterThan(1450)
+  const noHorizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+  )
+  expect(noHorizontalOverflow).toBe(true)
 })
 
 test('browses all CRDs and creates a generic CRD through YAML', async ({ page, request }) => {
@@ -441,7 +452,7 @@ test('builds an EPP configuration and previews the request flow', async ({ page,
   }
 })
 
-test('shows the exploded assembly of an InferenceService', async ({ page, request }) => {
+test('shows the dependency graph of an InferenceService', async ({ page, request }) => {
   const suffix = Date.now()
   const name = `e2e-assembly-${suffix}`
   const deploymentName = `${name}-predictor`
@@ -488,11 +499,13 @@ test('shows the exploded assembly of an InferenceService', async ({ page, reques
     await signIn(page)
     await page.goto(`/k/serving.kserve.io/v1beta1/inferenceservices/n/default/${name}`)
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('tab', { name: 'Assembly' }).click()
-    await expect(page.getByRole('heading', { name: 'Exploded assembly' })).toBeVisible()
-    await expect(page.getByRole('img', { name: /3D exploded assembly/ })).toBeVisible()
-    await page.getByText(/Accessible 2D assembly/).click()
-    const parts = page.getByRole('table', { name: 'Assembly parts' })
+    await page.getByRole('tab', { name: 'Dependencies' }).click()
+    await expect(page.getByRole('heading', { name: 'Dependency graph' })).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: /Dependency graph of InferenceService/ }),
+    ).toBeVisible()
+    await page.getByText(/Accessible dependency table/).click()
+    const parts = page.getByRole('table', { name: 'Dependency graph resources' })
     await expect(parts).toContainText(deploymentName)
     await expect(parts).toContainText(podName)
     await expect(parts).toContainText('kserve-container')

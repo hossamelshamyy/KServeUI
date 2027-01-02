@@ -14,6 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ensure the tag is on main
+        run: |
+          git fetch --no-tags origin main
+          commit="$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points to a commit that is not reachable from main; refusing to release."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} is on main (${commit})."
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

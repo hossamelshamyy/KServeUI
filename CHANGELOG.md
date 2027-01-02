@@ -8,6 +8,30 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.6] - 2027-01-02
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Changed
+
+- **Dependency graph replaces the previous assembly view**: removed the old
+  WebGL rendering stack and Assembly tab. The new
+  **Dependencies** tab uses React Flow to show the target resource and the CRDs
+  and resources it depends on in a layered, interactive graph with controls, a
+  minimap, edge labels, a node inspector and an accessible table fallback.
+- **Full-width layout**: removed the centered `max-w-content` content column so
+  pages use the full width after the sidebar.
+- **Dashboard overflow fixes**: donut-chart legends and bar-list labels/details
+  now wrap and constrain correctly inside their cards, preventing long resource
+  names, quota labels and allocation stats from overflowing.
+- **Main-only releases**: tag-triggered releases now verify that the tag commit
+  is reachable from `origin/main` before building or publishing any binary,
+  image, chart or GitHub release. Releases from branch-only tags fail early.
+- **Documentation**: updated the developer guide, README, OpenAPI descriptions
+  and release notes to describe the dependency graph instead of the removed
+  assembly view.
+
 ## [0.21.0-ui.5] - 2026-12-29
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -42,15 +66,11 @@ release; interfaces and behaviour may change between releases.
   data layer and YAML, preserving unknown fields. It validates plugin/profile
   references, pickers and weights and shows a plain-language summary plus an
   accessible request-flow diagram.
-- **3D exploded assembly view**: new endpoint
+- **Resource dependency data**: new endpoint
   `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
   returns nodes (with pod containers) and typed edges for owned/referenced
   workloads, pods, services, routes, gateways, inference routing, autoscalers,
-  configs and pools. A lazy-loaded Three.js/React Three Fiber **Assembly** tab
-  renders the resource as the base of an exploded stack with layer toggles,
-  explosion and auto-rotation controls, and a node inspector. An always
-  available accessible 2D table and relationship list mirrors the graph, and
-  WebGL failures degrade to that fallback.
+  configs and pools.
 - **Richer dashboards**: new endpoint `GET /api/v1/dashboard/overview`
   aggregates resource health, pod phases and restarts, event types/reasons,
   LocalModel cache readiness, ResourceQuota pressure and prioritised insights.
@@ -62,10 +82,10 @@ release; interfaces and behaviour may change between releases.
   key insights.
 - **Tests and docs**: unit tests for dependent reference arrays, LocalModel
   starters, CRD browsing, generic YAML forms, EPP validation/summary, graph
-  relationships, dashboard aggregation, assembly layout and charts; integration
-  coverage for the new endpoints; and five new Playwright scenarios (dashboard
-  charts, generic CRD creation, EPP preview/save, 3D assembly and LocalModel
-  node-group creation).
+  relationships, dashboard aggregation and charts; integration coverage for the
+  new endpoints; and five new Playwright scenarios (dashboard charts, generic
+  CRD creation, EPP preview/save, dependency graph and LocalModel node-group
+  creation).
 
 ## [0.21.0-ui.4] - 2026-12-27
 
@@ -264,7 +284,8 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.5...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.6...HEAD
+[0.21.0-ui.6]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.5...v0.21.0-ui.6
 [0.21.0-ui.5]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...v0.21.0-ui.5
 [0.21.0-ui.4]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...v0.21.0-ui.4
 [0.21.0-ui.3]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...v0.21.0-ui.3

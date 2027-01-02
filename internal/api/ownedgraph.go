@@ -52,7 +52,7 @@ type ownedGraph struct {
 }
 
 // handleOwnedGraph returns the target and its related resources as a graph of
-// nodes and labelled edges for the 3D assembly view.
+// nodes and labelled edges for the dependency graph view.
 func (s *Server) handleOwnedGraph(w http.ResponseWriter, r *http.Request, uc *auth.UserClients) {
 	group := r.PathValue("group")
 	if group == "core" {

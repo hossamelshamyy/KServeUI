@@ -58,7 +58,7 @@ export function DonutChart({
   const total = visible.reduce((sum, item) => sum + item.value, 0)
 
   return (
-    <figure className={cn('flex min-w-0 flex-col gap-3', className)} aria-label={title}>
+    <figure className={cn('flex min-w-0 max-w-full flex-col gap-3', className)} aria-label={title}>
       <figcaption className="flex flex-col gap-0.5">
         <span className="text-sm font-bold">{title}</span>
         {description && <span className="text-xs text-neutral-dark">{description}</span>}
@@ -68,8 +68,8 @@ export function DonutChart({
           {emptyMessage}
         </p>
       ) : (
-        <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
-          <div className="relative h-44 w-full" aria-hidden="true">
+        <div className="grid min-w-0 items-center gap-4 sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)]">
+          <div className="relative h-44 min-w-0 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -106,25 +106,33 @@ export function DonutChart({
               <span className="text-[10px] tracking-wide text-neutral-dark uppercase">Total</span>
             </div>
           </div>
-          <ul className="flex min-w-0 flex-col gap-1.5 text-sm">
+          <ul className="flex min-w-0 max-w-full flex-col gap-2 text-sm">
             {visible.map((item) => (
-              <li key={item.name} className="flex items-start justify-between gap-3">
-                <span className="flex min-w-0 items-start gap-2">
+              <li
+                key={item.name}
+                className="flex min-w-0 max-w-full flex-wrap items-start justify-between gap-x-3 gap-y-0.5"
+              >
+                <span className="flex min-w-0 flex-1 basis-28 items-start gap-2">
                   <span
                     className="mt-1.5 size-2.5 shrink-0 rounded-full"
                     style={{ backgroundColor: item.color }}
                     aria-hidden="true"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate font-medium" title={item.name}>
+                    <span
+                      className="block font-medium break-words [overflow-wrap:anywhere]"
+                      title={item.name}
+                    >
                       {item.name}
                     </span>
                     {item.detail && (
-                      <span className="block text-xs text-neutral-dark">{item.detail}</span>
+                      <span className="block text-xs break-words text-neutral-dark">
+                        {item.detail}
+                      </span>
                     )}
                   </span>
                 </span>
-                <span className="shrink-0 text-xs font-semibold whitespace-nowrap">
+                <span className="ml-auto shrink-0 text-right text-xs font-semibold whitespace-nowrap">
                   {valueFormatter(item.value)}
                   {unit ? ` ${unit}` : ''}{' '}
                   <span className="font-normal text-neutral-dark">
@@ -166,7 +174,7 @@ export function HorizontalBarList({
   const filtered = data.filter((item) => item.value > 0)
   const globalMax = Math.max(1, ...filtered.map((item) => item.max ?? item.value))
   return (
-    <figure className="flex min-w-0 flex-col gap-3" aria-label={title}>
+    <figure className="flex min-w-0 max-w-full flex-col gap-3" aria-label={title}>
       <figcaption className="flex flex-col gap-0.5">
         <span className="text-sm font-bold">{title}</span>
         {description && <span className="text-xs text-neutral-dark">{description}</span>}
@@ -187,12 +195,17 @@ export function HorizontalBarList({
                 ? `${valueFormatter(item.value)}${unit} of ${valueFormatter(item.max)}${unit} (${Math.round(ratio * 100)}%)`
                 : `${valueFormatter(item.value)}${unit}`)
             return (
-              <li key={item.name} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate font-medium" title={item.name}>
+              <li key={item.name} className="flex min-w-0 max-w-full flex-col gap-1">
+                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
+                  <span
+                    className="min-w-0 flex-1 basis-32 font-medium break-words [overflow-wrap:anywhere]"
+                    title={item.name}
+                  >
                     {item.name}
                   </span>
-                  <span className="shrink-0 text-xs text-neutral-dark">{detail}</span>
+                  <span className="ml-auto min-w-0 text-right text-xs break-words text-neutral-dark">
+                    {detail}
+                  </span>
                 </div>
                 <div
                   role="progressbar"

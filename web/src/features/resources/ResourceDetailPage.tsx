@@ -51,7 +51,7 @@ import { ResourceActions } from './ResourceActions'
 import { OwnedResourcesPanel } from './OwnedResourcesPanel'
 import { StatusBadge } from './StatusBadge'
 
-const AssemblyView = lazy(() => import('./AssemblyView'))
+const DependencyGraph = lazy(() => import('./DependencyGraph'))
 
 function nested(value: unknown, ...keys: string[]): unknown {
   let current: unknown = value
@@ -484,7 +484,7 @@ export function ResourceDetailPage() {
             <TabsTrigger value="yaml">YAML</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
             <TabsTrigger value="workloads">Workloads and pods</TabsTrigger>
-            {namespace !== '' && <TabsTrigger value="assembly">Assembly</TabsTrigger>}
+            {namespace !== '' && <TabsTrigger value="dependencies">Dependencies</TabsTrigger>}
             {(kind === 'InferenceService' || kind === 'LLMInferenceService') && (
               <>
                 <TabsTrigger value="playground">Playground</TabsTrigger>
@@ -505,7 +505,7 @@ export function ResourceDetailPage() {
             <OwnedResourcesPanel gvr={gvr} namespace={namespace} name={name} />
           </TabsContent>
           {namespace !== '' && (
-            <TabsContent value="assembly">
+            <TabsContent value="dependencies">
               <Suspense
                 fallback={
                   <Card>
@@ -516,7 +516,7 @@ export function ResourceDetailPage() {
                   </Card>
                 }
               >
-                <AssemblyView gvr={gvr} namespace={namespace} name={name} kind={kind} />
+                <DependencyGraph gvr={gvr} namespace={namespace} name={name} kind={kind} />
               </Suspense>
             </TabsContent>
           )}

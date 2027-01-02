@@ -69,9 +69,6 @@
   --ks-radius-badge: 12px;
   --ks-shadow-card: 0 2px 4px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.08);
   --ks-shadow-card-hover: 0 4px 8px rgba(0, 0, 0, 0.04), 0 0 2px rgba(0, 0, 0, 0.1);
-
-  /* Layout */
-  --ks-content-width: 1340px;
 }
 
 [data-theme='dark'] {

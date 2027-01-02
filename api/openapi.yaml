@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0-ui.5
+  version: 0.21.0-ui.6
   description: |
     HTTP API of the KServe UI backend.
 
@@ -151,7 +151,7 @@ paths:
     get:
       summary: Relationship graph of a resource and its related objects
       description: |
-        Returns nodes and labelled edges for the 3D assembly view. Nodes
+        Returns nodes and labelled edges for the dependency graph. Nodes
         include controller-owned workloads, pods with containers, services,
         routes, gateways, autoscalers, configs and inference pools where
         referenced.

@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-content">
+      <div className="flex w-full">
         {sidebarOpen && (
           <button
             type="button"

@@ -5,13 +5,24 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { setToken } from '@/api/session'
 import { routeTree } from '@/app/router'
 import { TooltipProvider } from '@/design-system/ui/tooltip'
 import { AuthProvider } from '@/features/auth/AuthContext'
 import { NamespaceProvider } from '@/features/namespaces/NamespaceContext'
+
+beforeAll(() => {
+  class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 })
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, value: 600 })
+})
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -156,7 +167,7 @@ function mockApi() {
     if (url.endsWith('/owned/serving.kserve.io/v1beta1/inferenceservices/default/demo/graph')) {
       return json(graph)
     }
-    if (url.endsWith('/api/v1/events') || url.includes('/events')) {
+    if (url.includes('/events')) {
       return json({ items: [] })
     }
     return json({ kind: 'Status', status: 'Failure', message: `not found: ${url}`, code: 404 }, 404)
@@ -192,38 +203,25 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('AssemblyView', () => {
-  it('opens the assembly tab, toggles layers and inspects nodes through the 2D fallback', async () => {
+describe('DependencyGraph', () => {
+  it('opens the Dependencies tab and shows graph and accessible fallback', async () => {
     mockApi()
-    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     const user = userEvent.setup()
     await renderDetail()
 
-    await user.click(screen.getByRole('tab', { name: 'Assembly' }))
+    expect(screen.queryByRole('tab', { name: 'Assembly' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Dependencies' }))
     expect(
-      await screen.findByRole('heading', { name: 'Exploded assembly' }, { timeout: 5000 }),
+      await screen.findByRole('heading', { name: 'Dependency graph' }, { timeout: 5000 }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByText(/3D rendering is not available/, {}, { timeout: 5000 }),
+      await screen.findByRole('region', { name: /Dependency graph of InferenceService demo/ }),
     ).toBeInTheDocument()
 
-    const parts = screen.getByRole('table', { name: 'Assembly parts' })
-    expect(within(parts).getByText('Deployment')).toBeInTheDocument()
-    expect(within(parts).getByText('demo-predictor')).toBeInTheDocument()
-    expect(within(parts).getByText(/kserve-container \(ready\)/)).toBeInTheDocument()
+    await user.click(screen.getByText(/Accessible dependency table/))
+    const table = await screen.findByRole('table', { name: 'Dependency graph resources' })
+    expect(within(table).getByText('demo-predictor')).toBeInTheDocument()
+    expect(within(table).getByText('demo-pod')).toBeInTheDocument()
     expect(screen.getByText(/Deployment\/demo-predictor → Pod\/demo-pod/)).toBeInTheDocument()
-
-    const podToggle = screen.getByRole('checkbox', { name: /Pods and containers/ })
-    expect(podToggle).toBeChecked()
-    await user.click(podToggle)
-    expect(podToggle).not.toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'Show all' }))
-    expect(podToggle).toBeChecked()
-
-    await user.click(within(parts).getByRole('button', { name: 'demo-pod' }))
-    expect((await screen.findAllByText('kserve-container')).length).toBeGreaterThan(0)
-    expect(screen.getByText('example/demo:1')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Pod' })).toBeInTheDocument()
-    expect(getContext).toHaveBeenCalled()
   })
 })

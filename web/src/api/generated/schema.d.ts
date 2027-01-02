@@ -359,7 +359,7 @@ export interface paths {
         };
         /**
          * Relationship graph of a resource and its related objects
-         * @description Returns nodes and labelled edges for the 3D assembly view. Nodes
+         * @description Returns nodes and labelled edges for the dependency graph. Nodes
          *     include controller-owned workloads, pods with containers, services,
          *     routes, gateways, autoscalers, configs and inference pools where
          *     referenced.

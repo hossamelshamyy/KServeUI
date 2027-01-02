@@ -355,10 +355,10 @@ function ChartsSection({
   }))
 
   return (
-    <section aria-label="Dashboard charts" className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardContent className="grid gap-6 p-5 md:grid-cols-2">
+    <section aria-label="Dashboard charts" className="flex min-w-0 flex-col gap-4">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardContent className="grid min-w-0 gap-6 p-5 md:grid-cols-2">
             <DonutChart
               title="Model service health"
               description="Ready state of InferenceServices, LLMInferenceServices, InferenceGraphs and TrainedModels."
@@ -373,8 +373,8 @@ function ChartsSection({
             />
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="grid gap-6 p-5 md:grid-cols-2">
+        <Card className="min-w-0">
+          <CardContent className="grid min-w-0 gap-6 p-5 md:grid-cols-2">
             <DonutChart
               title="Event types"
               description="Normal and Warning events in this scope."
@@ -391,8 +391,8 @@ function ChartsSection({
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Cpu aria-hidden="true" className="size-4 text-primary" />
@@ -402,7 +402,7 @@ function ChartsSection({
               Requests reserved by pods versus cluster capacity and per-namespace CPU share.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-5 pt-0">
+          <CardContent className="flex min-w-0 flex-col gap-5 pt-0">
             {allocationsQuery.isPending && (
               <div className="flex flex-col gap-2" aria-busy="true">
                 <Skeleton className="h-5 w-full" />
@@ -417,7 +417,7 @@ function ChartsSection({
               />
             )}
             {allocations && (
-              <div className="grid gap-6 md:grid-cols-2">
+              <div className="grid min-w-0 gap-6 md:grid-cols-2">
                 <DonutChart
                   title="CPU allocation by namespace"
                   data={namespaceData}
@@ -442,7 +442,7 @@ function ChartsSection({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Gauge aria-hidden="true" className="size-4 text-primary" />

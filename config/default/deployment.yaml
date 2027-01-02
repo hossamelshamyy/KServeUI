@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kserve-ui
-          image: ghcr.io/hossamelshamyy/kserveui:0.21.0-ui.5
+          image: ghcr.io/hossamelshamyy/kserveui:0.21.0-ui.6
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

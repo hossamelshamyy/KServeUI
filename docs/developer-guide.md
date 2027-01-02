@@ -112,14 +112,20 @@ schema in `web/src/lib/boilerplates.test.ts`.
   `spec.router.scheduler.config.inline` through the `epp` widget.
 - `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
   builds nodes and typed edges in `internal/api/ownedgraph.go`
-  (`buildOwnedGraph` is the pure edge builder). The **Assembly** tab lazy-loads
-  `web/src/features/resources/AssemblyView.tsx` (Three.js, React Three Fiber,
-  Drei). Layout math and state/layer colours are in `web/src/lib/assembly.ts`;
-  the accessible 2D table and WebGL fallback always remain available.
+  (`buildOwnedGraph` is the pure edge builder). The **Dependencies** tab
+  lazy-loads `web/src/features/resources/DependencyGraph.tsx`, which renders
+  the layered graph with React Flow (`@xyflow/react`). Graph conversion and
+  state/layer labels are in `web/src/lib/dependencyGraph.ts`; the accessible
+  table and relationship list always remain available below the canvas.
 - `GET /api/v1/dashboard/overview?namespace=` aggregates resource health, pod
   phases, events, ResourceQuota usage, LocalModel cache stats and insights
   (`internal/api/dashboard.go`, pure `buildDashboardOverview`). Chart
-  primitives are in `web/src/design-system/Charts.tsx`.
+  primitives are in `web/src/design-system/Charts.tsx`; their legends and bar
+  labels wrap inside cards to avoid overflow on wide data.
+- The app shell is full width: there is no centered `max-w-content` column.
+- `Release` is still triggered by version tags, but its verify job checks that
+  the tag commit is reachable from `origin/main` before any artifact is built
+  or published.
 
 ## Controller-owned workload transitions
 

@@ -54,8 +54,6 @@
 
   --shadow-card: var(--ks-shadow-card);
   --shadow-card-hover: var(--ks-shadow-card-hover);
-
-  --container-content: var(--ks-content-width);
 }
 
 @layer base {

@@ -37,11 +37,14 @@ Kubernetes RBAC applies unchanged.
   LLMInferenceService (presets, plugins, request handling, flow control,
   scheduling profiles, data layer and YAML) with validation, a plain-language
   summary and an accessible request-flow preview.
-- **3D exploded assembly view**: the Assembly tab of a namespaced resource shows
-  its controller-owned workloads, pods with inner containers, services, routes,
-  gateways, inference routing, autoscaling, configuration and storage as
-  interactive 3D layers, with layer toggles, an inspector and an accessible 2D
-  fallback.
+- **Dependency graph**: the Dependencies tab of a namespaced resource shows a
+  React Flow graph of the CRDs and resources it depends on, including
+  controller-owned workloads, pods, services, routes, gateways, inference
+  routing, autoscaling, configuration and storage, with zoom/pan, a minimap, a
+  node inspector and an accessible table fallback.
+- **Full-width layout**: the application uses the full width of the browser
+  window after the sidebar, without the previous centered content column and
+  large side margins.
 - **Deployed models dashboard** (`/models`) listing every InferenceService and
   LLMInferenceService with status, ready pods, model format or URI and the CPU,
   memory and accelerators requested for each model, per namespace and against
@@ -113,10 +116,13 @@ Kubernetes RBAC applies unchanged.
 
 ## Compatibility
 
-The KServe UI version matches the KServe version it is built from.
+The KServe UI version matches the KServe version it is built from. Releases are
+tag-triggered, but release artifacts are only published for tags whose commit is
+reachable from `main`.
 
 | KServe UI      | KServe   |
 | -------------- | -------- |
+| `0.21.0-ui.6`  | `0.21.0` |
 | `0.21.0-ui.5`  | `0.21.0` |
 | `0.21.0-ui.4`  | `0.21.0` |
 | `0.21.0-ui.3`  | `0.21.0` |
@@ -160,7 +166,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.5 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.6 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```
