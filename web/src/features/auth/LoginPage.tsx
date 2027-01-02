@@ -19,6 +19,7 @@ import {
 } from '@/design-system/ui/card'
 import { Label, Textarea } from '@/design-system/ui/input'
 import { useUiConfig } from '@/api/hooks'
+import { useNamespace } from '@/features/namespaces/NamespaceContext'
 import { useAuth } from './AuthContext'
 
 interface LoginFormProps {
@@ -128,6 +129,7 @@ export function LoginForm({ onSubmit, error, loading = false, config }: LoginFor
 
 export function LoginPage() {
   const auth = useAuth()
+  const { namespace } = useNamespace()
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { next?: string }
   const { data: config } = useUiConfig()
@@ -138,7 +140,7 @@ export function LoginPage() {
     setLoading(true)
     setError(null)
     try {
-      await auth.login(token, remember)
+      await auth.login(token, remember, namespace)
       const requested = search.next
       const next =
         typeof requested === 'string' && requested.startsWith('/') && !requested.startsWith('//')

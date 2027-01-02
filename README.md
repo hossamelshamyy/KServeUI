@@ -22,8 +22,29 @@ Kubernetes RBAC applies unchanged.
 
 ## Features
 
-- **Dashboard** with counts by status per resource kind, cluster checks,
-  resource allocations (CPU, memory and accelerators) and recent events.
+- **Dashboard** with actionable insights, KPI cards, pie/donut charts for
+  model health, pod phases, event types and namespace CPU share, quota pressure
+  bars, and optional Prometheus request-rate and latency trends.
+- **Local model cache**: a `/models/cache` page for LocalModelCache,
+  LocalModelNamespaceCache, LocalModelNodeGroup and LocalModelNode with copy,
+  storage and node status, plus a LocalModel node-group picker and starter
+  templates for PersistentVolume and PersistentVolumeClaim specs.
+- **Generic CRD browsing**: an `/crds` page lists every installed
+  CustomResourceDefinition, with search and filters. Curated KServe-family CRDs
+  have descriptions; other CRDs can be browsed and created/edited through YAML
+  with dry-run validation.
+- **EPP configuration builder**: build the inline EndpointPickerConfig for an
+  LLMInferenceService (presets, plugins, request handling, flow control,
+  scheduling profiles, data layer and YAML) with validation, a plain-language
+  summary and an accessible request-flow preview.
+- **Dependency graph**: the Dependencies tab of a namespaced resource shows a
+  React Flow graph of the CRDs and resources it depends on, including
+  controller-owned workloads, pods, services, routes, gateways, inference
+  routing, autoscaling, configuration and storage, with zoom/pan, a minimap, a
+  node inspector and an accessible table fallback.
+- **Full-width layout**: the application uses the full width of the browser
+  window after the sidebar, without the previous centered content column and
+  large side margins.
 - **Deployed models dashboard** (`/models`) listing every InferenceService and
   LLMInferenceService with status, ready pods, model format or URI and the CPU,
   memory and accelerators requested for each model, per namespace and against
@@ -39,6 +60,17 @@ Kubernetes RBAC applies unchanged.
   labels and tolerations from live cluster suggestions in InferenceService and
   LLMInferenceService forms, including the prefill workload. Optional dropdown
   and combobox values can be cleared back to empty.
+- **Dependent autocomplete** for configuration values: gateway namespace and
+  listener section name, scheduler ConfigMap keys, namespaces and the existing
+  base configuration, Gateway, HTTPRoute and InferencePool references.
+- **Starter templates** for JSON fields such as prefill/main pod templates,
+  worker pods, HTTPRoute spec and InferencePool spec, with a confirmation
+  before replacing existing JSON.
+- **Descriptions and tooltips** for every KServe resource, form field and
+  selectable option, falling back to schema metadata when no curated text
+  exists.
+- **Reliable first login**: create actions are enabled immediately after the
+  first sign-in for the selected namespace without needing a page refresh.
 - **Autocomplete** in the namespace filter, every resource namespace field and
   every dynamic reference field (gateways, service accounts, model formats,
   runtimes, configuration, secrets and the rest), with keyboard navigation and
@@ -84,10 +116,16 @@ Kubernetes RBAC applies unchanged.
 
 ## Compatibility
 
-The KServe UI version matches the KServe version it is built from.
+The KServe UI version matches the KServe version it is built from. Releases are
+tag-triggered, but release artifacts are only published for tags whose commit is
+reachable from `main`.
 
 | KServe UI      | KServe   |
 | -------------- | -------- |
+| `0.21.0-ui.6`  | `0.21.0` |
+| `0.21.0-ui.5`  | `0.21.0` |
+| `0.21.0-ui.4`  | `0.21.0` |
+| `0.21.0-ui.3`  | `0.21.0` |
 | `0.21.0-ui.2`  | `0.21.0` |
 | `0.21.x`       | `0.21.x` |
 
@@ -110,8 +148,9 @@ make dev
 
 `make dev` builds the web app and starts the backend on
 <http://localhost:8080>. To create a cluster with KServe v0.21.0 installed in
-Standard (RawDeployment) mode on kind, run `make dev-cluster`; it sets the
-current kubectl context to the new cluster.
+Standard (RawDeployment) mode on kind, including the LocalModel cache addon and
+its node agent, run `make dev-cluster`; it sets the current kubectl context to
+the new cluster. Set `KSERVE_UI_INSTALL_LOCALMODEL=false` to skip the addon.
 
 Create a token for the login page, for example:
 
@@ -127,7 +166,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.2 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.6 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```

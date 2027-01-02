@@ -160,6 +160,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	s.handle(mux, http.MethodGet, "/api/v1/version", s.withUser(s.handleVersion))
 	s.handle(mux, http.MethodGet, "/api/v1/discovery", s.withUser(s.handleDiscovery))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/checks", s.withUser(s.handleClusterChecks))
+	s.handle(mux, http.MethodGet, "/api/v1/cluster/crds", s.withUser(s.handleCRDs))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/capacity", s.withUser(s.handleCapacity))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/allocations", s.withUser(s.handleAllocations))
 	s.handle(mux, http.MethodGet, "/api/v1/cluster/placement", s.withUser(s.handlePlacement))
@@ -183,6 +184,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	s.handle(mux, http.MethodGet, "/api/v1/namespaces/{namespace}/pods/{name}/logs", s.withUser(s.handleLogs))
 	s.handle(mux, http.MethodGet, "/api/v1/namespaces/{namespace}/events", s.withUser(s.handleEvents))
 	s.handle(mux, http.MethodGet, "/api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}", s.withUser(s.handleOwned))
+	s.handle(mux, http.MethodGet, "/api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph", s.withUser(s.handleOwnedGraph))
+	s.handle(mux, http.MethodGet, "/api/v1/dashboard/overview", s.withUser(s.handleDashboardOverview))
 
 	index := filepath.Join(s.opts.WebDir, "index.html")
 	_, statErr := os.Stat(index)

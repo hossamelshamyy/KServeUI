@@ -30,15 +30,16 @@ type VersionInfo struct {
 
 // Resource is one entry in the catalog.
 type Resource struct {
-	Group      string        `json:"group"`
-	Version    string        `json:"version"`
-	Kind       string        `json:"kind"`
-	Resource   string        `json:"resource"`
-	Versions   []VersionInfo `json:"versions,omitempty"`
-	Scope      string        `json:"scope,omitempty"`
-	ShortNames []string      `json:"shortNames,omitempty"`
-	Section    string        `json:"section"`
-	KServe     bool          `json:"kserve"`
+	Group       string        `json:"group"`
+	Version     string        `json:"version"`
+	Kind        string        `json:"kind"`
+	Resource    string        `json:"resource"`
+	Versions    []VersionInfo `json:"versions,omitempty"`
+	Scope       string        `json:"scope,omitempty"`
+	ShortNames  []string      `json:"shortNames,omitempty"`
+	Section     string        `json:"section"`
+	KServe      bool          `json:"kserve"`
+	Description string        `json:"description,omitempty"`
 }
 
 // Section groups catalog resources for the sidebar.
@@ -56,9 +57,10 @@ type Catalog struct {
 }
 
 type config struct {
-	Sections    []sectionConfig   `json:"sections"`
-	KServeKinds map[string]string `json:"kserveKinds"`
-	Related     []Resource        `json:"related"`
+	Sections     []sectionConfig   `json:"sections"`
+	KServeKinds  map[string]string `json:"kserveKinds"`
+	Descriptions map[string]string `json:"descriptions"`
+	Related      []Resource        `json:"related"`
 }
 
 type sectionConfig struct {
@@ -119,13 +121,14 @@ func Load() (*Catalog, error) {
 				section = "other"
 			}
 			entry = &Resource{
-				Group:      r.Group,
-				Kind:       r.Kind,
-				Resource:   r.Plural,
-				Scope:      r.Scope,
-				ShortNames: r.ShortNames,
-				Section:    section,
-				KServe:     true,
+				Group:       r.Group,
+				Kind:        r.Kind,
+				Resource:    r.Plural,
+				Scope:       r.Scope,
+				ShortNames:  r.ShortNames,
+				Section:     section,
+				KServe:      true,
+				Description: cfg.Descriptions[r.Kind],
 			}
 			aggregated[k] = entry
 			order = append(order, k)
@@ -158,6 +161,9 @@ func Load() (*Catalog, error) {
 			return nil, fmt.Errorf("catalog.yaml: unknown section %q for %s", r.Section, r.Kind)
 		}
 		r.KServe = false
+		if r.Description == "" {
+			r.Description = cfg.Descriptions[r.Kind]
+		}
 		sections[idx].Resources = append(sections[idx].Resources, r)
 	}
 

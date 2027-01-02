@@ -186,7 +186,7 @@ test('creates an InferenceService with placement suggestions and clears a refere
 
   const runtime = page.getByRole('combobox', { name: /^Serving runtime/ })
   await runtime.click()
-  await page.getByRole('option').first().click()
+  await page.locator('[cmdk-list]').getByRole('option').first().click()
   await expect(runtime).not.toHaveValue('')
   await page.getByRole('button', { name: 'Clear Serving runtime' }).click()
   await expect(runtime).toHaveValue('')
@@ -197,9 +197,10 @@ test('creates an InferenceService with placement suggestions and clears a refere
   const nodeField = page.locator('#placement-node')
   await expect(nodeField).toBeVisible()
   await nodeField.click()
-  const nodeOption = page.getByRole('option').first()
+  const nodeOption = page.locator('[cmdk-list]').getByRole('option').first()
+  await expect(nodeOption).toBeVisible()
   const nodeName = (await nodeOption.innerText()).trim()
-  await nodeOption.click()
+  await nodeField.press('Enter')
   await expect(nodeField).toHaveValue(nodeName)
 
   await page.getByRole('button', { name: 'Next' }).click()
@@ -239,12 +240,25 @@ test('warns before a topology change of an existing LLMInferenceService', async 
       timeout: 20_000,
     })
 
+    await page.getByRole('button', { name: 'Add base configurations' }).click()
+    const configRef = page.getByRole('combobox', { name: /^Configuration/ })
+    await configRef.click()
+    await expect(
+      page.getByRole('option', { name: /^kserve-config-llm-template/ }),
+    ).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('option', { name: /^kserve-config-llm-template/ }).click()
+    await expect(configRef).toHaveValue('kserve-config-llm-template')
+
     const topology = page.locator('#field-spec-prefill')
     await expect(topology).toHaveValue('single')
     await expect(page.locator('#field-spec-prefill-template')).toHaveCount(0)
     await topology.selectOption('pd')
-    await expect(page.locator('#field-spec-prefill-template')).toBeVisible()
+    const prefillTemplate = page.locator('#field-spec-prefill-template')
+    await expect(prefillTemplate).toBeVisible()
     await expect(page.getByText('This edit changes controller-owned workloads')).toBeVisible()
+    await page.getByRole('button', { name: 'Insert Prefill pod template starter' }).click()
+    await expect(prefillTemplate).toHaveValue(/"containers"/)
+    await expect(page.getByRole('button', { name: 'About Prefill pod template' })).toBeVisible()
     await expect(page.getByText(/Single-node → Prefill\/Decode disaggregated/)).toBeVisible()
 
     await page.getByRole('button', { name: 'Validate and save' }).click()
@@ -254,5 +268,294 @@ test('warns before a topology change of an existing LLMInferenceService', async 
     await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
   } finally {
     await request.delete(`${collection}/default/${name}`, { headers: { Authorization: `Bearer ${token}` } })
+  }
+})
+
+test('completes dependent gateway and ConfigMap configuration fields', async ({ page, request }) => {
+  const stamp = Date.now()
+  const llmName = `e2e-dep-${stamp}`
+  const configName = `e2e-cfg-${stamp}`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const llmCollection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceservices'
+  const cmCollection = '/api/v1/resources/core/v1/configmaps'
+  const createdLlm = await request.post(`${llmCollection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'serving.kserve.io/v1alpha2',
+      kind: 'LLMInferenceService',
+      metadata: { name: llmName, namespace: 'default' },
+      spec: { model: { uri: 'hf://demo/dependent-refs' }, replicas: 0 },
+    },
+  })
+  expect(createdLlm.ok()).toBeTruthy()
+  const createdConfig = await request.post(`${cmCollection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: { name: configName, namespace: 'default' },
+      data: { 'plugins.yaml': 'plugins: []' },
+    },
+  })
+  expect(createdConfig.ok()).toBeTruthy()
+  try {
+    await signIn(page)
+    await page.goto(`/k/serving.kserve.io/v1alpha2/llminferenceservices/n/default/${llmName}/edit`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit LLMInferenceService' })).toBeVisible({
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: 'Add gateways' }).click()
+    const gatewayNamespace = page.getByRole('combobox', { name: /^Gateway namespace/ })
+    await gatewayNamespace.click()
+    await page.getByRole('option', { name: 'kserve', exact: true }).click()
+    await expect(gatewayNamespace).toHaveValue('kserve')
+
+    const gateway = page.getByRole('combobox', { name: 'Gateway', exact: true })
+    await gateway.click()
+    await page.getByRole('option', { name: 'kserve-ingress-gateway', exact: true }).click()
+    await expect(gateway).toHaveValue('kserve-ingress-gateway')
+
+    const section = page.getByRole('combobox', { name: /^Gateway section/ })
+    await section.click()
+    await page.getByRole('option', { name: /^http/ }).click()
+    await expect(section).toHaveValue('http')
+
+    const configMap = page.getByRole('combobox', { name: /^Scheduler ConfigMap$/ })
+    await configMap.click()
+    await page.getByRole('option', { name: configName, exact: true }).click()
+    await expect(configMap).toHaveValue(configName)
+
+    const configKey = page.getByRole('combobox', { name: /^Scheduler ConfigMap key/ })
+    await configKey.click()
+    await page.getByRole('option', { name: 'plugins.yaml', exact: true }).click()
+    await expect(configKey).toHaveValue('plugins.yaml')
+  } finally {
+    await request.delete(`${llmCollection}/default/${llmName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    await request.delete(`${cmCollection}/default/${configName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  }
+})
+
+test('shows dashboard insights and representative charts', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 })
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: 'Insights' })).toBeVisible()
+  await expect(page.getByRole('figure', { name: 'Model service health' })).toBeVisible()
+  await expect(page.getByRole('figure', { name: 'Pod phases' })).toBeVisible()
+  await expect(page.getByRole('figure', { name: 'Event types' })).toBeVisible()
+  await expect(page.getByRole('figure', { name: 'CPU allocation by namespace' })).toBeVisible()
+  await expect(page.getByText(/Quota pressure/)).toBeVisible()
+  await expect(page.getByText(/Local model cache/).first()).toBeVisible()
+
+  // The shell fills the viewport after the sidebar and dashboard content does
+  // not create horizontal overflow.
+  const mainWidth = await page.locator('main').evaluate((element) => element.clientWidth)
+  expect(mainWidth).toBeGreaterThan(1450)
+  const noHorizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+  )
+  expect(noHorizontalOverflow).toBe(true)
+})
+
+test('browses all CRDs and creates a generic CRD through YAML', async ({ page, request }) => {
+  const name = `e2e-refgrant-${Date.now()}`
+  const itemPath = `/api/v1/resources/gateway.networking.k8s.io/v1/referencegrants/default/${name}`
+  try {
+    await signIn(page)
+    await page.locator('aside').getByRole('link', { name: 'All CRDs' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'All CRDs' })).toBeVisible()
+    const table = page.getByRole('table', { name: 'Installed CustomResourceDefinitions' })
+    await expect(table).toBeVisible()
+    await page.getByLabel('Search').fill('ReferenceGrant')
+    const row = table.getByRole('row').filter({ hasText: 'ReferenceGrant' })
+    await expect(row).toBeVisible()
+    await row.getByRole('link', { name: 'Open' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'ReferenceGrant' })).toBeVisible()
+    await expect(page.getByText('YAML only')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Create ReferenceGrant' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Create ReferenceGrant' })).toBeVisible()
+    await expect(page.getByText('YAML only')).toBeVisible()
+
+    const yaml = [
+      'apiVersion: gateway.networking.k8s.io/v1',
+      'kind: ReferenceGrant',
+      'metadata:',
+      `  name: ${name}`,
+      '  namespace: default',
+      'spec:',
+      '  from:',
+      '    - group: gateway.networking.k8s.io',
+      '      kind: Gateway',
+      '      namespace: default',
+      '  to:',
+      '    - group: ""',
+      '      kind: ConfigMap',
+      '      name: e2e-config',
+      '',
+    ].join('\n')
+    await page.getByLabel('YAML', { exact: true }).fill(yaml)
+    await page.getByRole('button', { name: 'Validate' }).click()
+    await expect(page.getByText(/passed client and server-side dry-run validation/)).toBeVisible()
+    await page.getByRole('button', { name: 'Create ReferenceGrant' }).click()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('tab', { name: 'YAML' }).click()
+    await expect(page.locator('pre').first()).toContainText('kind: ReferenceGrant')
+  } finally {
+    await request.delete(itemPath, { headers: { Authorization: `Bearer ${token}` } })
+  }
+})
+
+test('builds an EPP configuration and previews the request flow', async ({ page, request }) => {
+  const name = `e2e-epp-${Date.now()}`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const collection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceservices'
+  const created = await request.post(`${collection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'serving.kserve.io/v1alpha2',
+      kind: 'LLMInferenceService',
+      metadata: { name, namespace: 'default' },
+      spec: { model: { uri: 'hf://demo/epp-builder' }, replicas: 0 },
+    },
+  })
+  expect(created.ok()).toBeTruthy()
+  try {
+    await signIn(page)
+    await page.goto(`/k/serving.kserve.io/v1alpha2/llminferenceservices/n/default/${name}/edit`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Edit LLMInferenceService' })).toBeVisible({
+      timeout: 20_000,
+    })
+    await page.getByRole('button', { name: 'Apply Flow control preset' }).click()
+    await page.getByRole('tab', { name: 'Preview' }).click()
+    await expect(page.getByText('Valid configuration')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Request flow preview' })).toBeVisible()
+    const flow = page.getByRole('list', { name: 'Request flow steps' })
+    await expect(flow).toContainText('Flow control')
+    await expect(flow).toContainText('Enabled')
+    await expect(flow).toContainText('Scheduling profile')
+
+    await page.getByRole('button', { name: 'Validate and save' }).click()
+    await expect(page.getByText('Review and save')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('tab', { name: 'YAML' }).click()
+    await expect(page.locator('pre').first()).toContainText('EndpointPickerConfig')
+    await expect(page.locator('pre').first()).toContainText('flowControl')
+  } finally {
+    await request.delete(`${collection}/default/${name}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  }
+})
+
+test('shows the dependency graph of an InferenceService', async ({ page, request }) => {
+  const suffix = Date.now()
+  const name = `e2e-assembly-${suffix}`
+  const deploymentName = `${name}-predictor`
+  const podName = `${name}-pod`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const isvcCollection = '/api/v1/resources/serving.kserve.io/v1beta1/inferenceservices'
+  const createdIsvc = await request.post(`${isvcCollection}?namespace=default`, {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'serving.kserve.io/v1beta1',
+      kind: 'InferenceService',
+      metadata: { name, namespace: 'default' },
+      spec: { predictor: { model: { storageUri: 's3://models/assembly-demo' } } },
+    },
+  })
+  expect(createdIsvc.ok()).toBeTruthy()
+  const createdDeployment = await request.post('/api/v1/resources/apps/v1/deployments?namespace=default', {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'apps/v1',
+      kind: 'Deployment',
+      metadata: { name: deploymentName, labels: { 'serving.kserve.io/inferenceservice': name } },
+      spec: {
+        selector: { matchLabels: { app: name } },
+        template: {
+          metadata: { labels: { app: name } },
+          spec: { containers: [{ name: 'kserve-container', image: 'busybox' }] },
+        },
+      },
+    },
+  })
+  expect(createdDeployment.ok()).toBeTruthy()
+  const createdPod = await request.post('/api/v1/resources/core/v1/pods?namespace=default', {
+    headers: authHeaders,
+    data: {
+      apiVersion: 'v1',
+      kind: 'Pod',
+      metadata: { name: podName, labels: { app: name } },
+      spec: { containers: [{ name: 'kserve-container', image: 'busybox' }] },
+    },
+  })
+  expect(createdPod.ok()).toBeTruthy()
+  try {
+    await signIn(page)
+    await page.goto(`/k/serving.kserve.io/v1beta1/inferenceservices/n/default/${name}`)
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('tab', { name: 'Dependencies' }).click()
+    await expect(page.getByRole('heading', { name: 'Dependency graph' })).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: /Dependency graph of InferenceService/ }),
+    ).toBeVisible()
+    await page.getByText(/Accessible dependency table/).click()
+    const parts = page.getByRole('table', { name: 'Dependency graph resources' })
+    await expect(parts).toContainText(deploymentName)
+    await expect(parts).toContainText(podName)
+    await expect(parts).toContainText('kserve-container')
+    await expect(page.getByText(/Deployment\/.* → Pod\//).first()).toBeVisible()
+  } finally {
+    await request.delete(`/api/v1/resources/core/v1/pods/default/${podName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    await request.delete(`/api/v1/resources/apps/v1/deployments/default/${deploymentName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    await request.delete(`${isvcCollection}/default/${name}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  }
+})
+
+test('creates a LocalModelNodeGroup with starters and selects it for a model cache', async ({ page, request }) => {
+  const group = `e2e-group-${Date.now()}`
+  try {
+    await signIn(page)
+    await page.locator('aside').getByRole('link', { name: 'LocalModelNodeGroup', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'LocalModelNodeGroup' })).toBeVisible()
+    await page.getByRole('link', { name: 'Create LocalModelNodeGroup' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Create LocalModelNodeGroup' })).toBeVisible()
+    await page.locator('#metadata-name').fill(group)
+    await page.locator('#field-spec-storageLimit').fill('1Gi')
+    await page.getByRole('button', { name: 'Insert PersistentVolumeClaim starter' }).click()
+    await page.getByRole('button', { name: 'Insert Local PersistentVolume starter' }).click()
+    await page.getByRole('button', { name: 'Validate and review' }).click()
+    await expect(page.getByText('Review and create')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Validation passed.')).toBeVisible()
+    await page.getByRole('button', { name: 'Create LocalModelNodeGroup' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: group })).toBeVisible({ timeout: 20_000 })
+
+    await page.locator('aside').getByRole('link', { name: 'Model cache' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Local model cache' })).toBeVisible()
+    const groups = page.getByRole('table', { name: 'LocalModel node groups' })
+    await expect(groups.getByRole('row').filter({ hasText: group })).toBeVisible({ timeout: 20_000 })
+
+    await page.goto('/k/serving.kserve.io/v1alpha1/localmodelcaches/new')
+    await expect(page.getByRole('heading', { level: 1, name: 'Create LocalModelCache' })).toBeVisible()
+    await page.getByRole('button', { name: 'Next' }).click()
+    const nodeGroups = page.getByRole('combobox', { name: 'Node groups' })
+    await nodeGroups.click()
+    await page.getByRole('option', { name: group, exact: true }).click()
+    await expect(page.getByRole('list', { name: 'Selected node groups' })).toContainText(group)
+  } finally {
+    await request.delete(`/api/v1/resources/serving.kserve.io/v1alpha1/localmodelnodegroups/-/${group}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
   }
 })

@@ -2,7 +2,7 @@ apiVersion: v2
 name: kserve-ui
 description: Beta web interface for creating, maintaining and scaling KServe resources
 type: application
-version: 0.21.0-ui.2
+version: 0.21.0-ui.6
 appVersion: "0.21.0"
 home: https://github.com/hossamelshamyy/KServeUI
 sources:

@@ -2,16 +2,22 @@
 // SPDX-License-Identifier: MIT
 
 import { Link } from '@tanstack/react-router'
-import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Database, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ApiError, errorMessage } from '@/api/errors'
 import { useAllocations, useCatalog, useResourceList } from '@/api/hooks'
-import { groupSegment, namespaceSegment, type Gvr } from '@/api/types'
+import { groupSegment, namespaceSegment, type Allocations, type Gvr } from '@/api/types'
 import { Alert, Skeleton } from '@/design-system/ui/alert'
 import { Badge } from '@/design-system/ui/badge'
 import { Button } from '@/design-system/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/design-system/ui/card'
+import {
+  DonutChart,
+  HorizontalBarList,
+  type BarDatum,
+  type ChartDatum,
+} from '@/design-system/Charts'
 import { Input, Label, Select } from '@/design-system/ui/input'
 import {
   Table,
@@ -285,13 +291,21 @@ export function ModelsPage() {
   }
 
   const header = (
-    <header className="flex flex-col gap-1">
-      <h1 className="text-2xl font-bold tracking-tight">Deployed models</h1>
-      <p className="text-sm text-neutral-dark">
-        InferenceServices and LLMInferenceServices
-        {namespace ? ` in namespace ${namespace}` : ' in all namespaces'} with their pods and
-        requested CPU, memory and accelerators.
-      </p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">Deployed models</h1>
+        <p className="text-sm text-neutral-dark">
+          InferenceServices and LLMInferenceServices
+          {namespace ? ` in namespace ${namespace}` : ' in all namespaces'} with their pods and
+          requested CPU, memory and accelerators.
+        </p>
+      </div>
+      <Button asChild variant="outline" size="sm">
+        <Link to="/models/cache">
+          <Database aria-hidden="true" />
+          Local model cache
+        </Link>
+      </Button>
     </header>
   )
 
@@ -456,6 +470,14 @@ export function ModelsPage() {
           })
         )}
       </section>
+
+      <ModelInsightsSection
+        rows={rows}
+        counts={counts}
+        allocations={allocations}
+        estimated={estimated}
+        acceleratorNames={acceleratorNames}
+      />
 
       <Card>
         <CardHeader>
@@ -778,5 +800,180 @@ export function ModelsPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+function ModelInsightsSection({
+  rows,
+  counts,
+  allocations,
+  estimated,
+  acceleratorNames,
+}: {
+  rows: ModelRow[]
+  counts: { ready: number; notReady: number; unknown: number }
+  allocations: Allocations | undefined
+  estimated: boolean
+  acceleratorNames: string[]
+}) {
+  const statusData: ChartDatum[] = [
+    { name: 'Ready', value: counts.ready, color: '#16a34a' },
+    { name: 'Not ready', value: counts.notReady, color: '#dc2626' },
+    { name: 'Unknown', value: counts.unknown, color: '#64748b' },
+  ]
+  const kindData: ChartDatum[] = [
+    {
+      name: 'InferenceService',
+      value: rows.filter((row) => row.kind === 'InferenceService').length,
+      color: '#2563eb',
+    },
+    {
+      name: 'LLMInferenceService',
+      value: rows.filter((row) => row.kind === 'LLMInferenceService').length,
+      color: '#8b5cf6',
+    },
+  ]
+  const namespaceTotals = new Map<string, number>()
+  if (allocations && !estimated) {
+    for (const item of allocations.namespaces) {
+      namespaceTotals.set(item.namespace || '(cluster)', item.allocated.cpu)
+    }
+  } else {
+    for (const row of rows) {
+      namespaceTotals.set(
+        row.namespace || '(cluster)',
+        (namespaceTotals.get(row.namespace || '(cluster)') ?? 0) + row.requests.cpu,
+      )
+    }
+  }
+  const namespaceData: ChartDatum[] = Array.from(namespaceTotals.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 7)
+    .map(([name, value]) => ({ name, value }))
+
+  const topConsumers: BarDatum[] = [...rows]
+    .sort((a, b) => b.requests.cpu - a.requests.cpu)
+    .slice(0, 5)
+    .filter((row) => row.requests.cpu > 0 || row.requests.memory > 0)
+    .map((row) => ({
+      name: `${row.name} (${row.namespace || '—'})`,
+      value: row.requests.cpu,
+      color: row.status.level === 'not-ready' ? '#dc2626' : '#2563eb',
+      detail: `${formatCpu(row.requests.cpu)} CPU · ${formatMemory(row.requests.memory)} memory`,
+    }))
+
+  const insights: { variant: 'warning' | 'info' | 'success'; title: string; detail: string }[] = []
+  if (rows.length === 0) {
+    insights.push({
+      variant: 'info',
+      title: 'No models deployed in this scope',
+      detail:
+        'Create an InferenceService or LLMInferenceService to see status and capacity insights.',
+    })
+  }
+  if (counts.notReady > 0) {
+    insights.push({
+      variant: 'warning',
+      title: `${counts.notReady} model${counts.notReady === 1 ? '' : 's'} not ready`,
+      detail: 'Open the model to inspect its conditions, events and pod logs.',
+    })
+  }
+  if (estimated) {
+    insights.push({
+      variant: 'warning',
+      title: 'Allocations are estimated from specs',
+      detail: 'Cluster-wide pod and node permissions are needed to compute real pod requests.',
+    })
+  }
+  if (allocations && !estimated) {
+    for (const name of acceleratorNames) {
+      const total = allocations.capacity.accelerators?.[name] ?? 0
+      const used = allocations.allocated.accelerators?.[name] ?? 0
+      if (total > 0 && used / total >= 0.9) {
+        insights.push({
+          variant: 'warning',
+          title: `${name} is ${total > 0 ? Math.round((used / total) * 100) : 0}% allocated`,
+          detail: `${used} of ${total} accelerators are reserved by pods. New replicas may stay pending.`,
+        })
+      }
+    }
+  }
+  const namespaceEntries = Array.from(namespaceTotals.entries()).sort((a, b) => b[1] - a[1])
+  const namespaceSum = namespaceEntries.reduce((sum, entry) => sum + entry[1], 0)
+  if (
+    namespaceEntries.length > 1 &&
+    namespaceSum > 0 &&
+    namespaceEntries[0][1] / namespaceSum >= 0.75
+  ) {
+    insights.push({
+      variant: 'info',
+      title: `${Math.round((namespaceEntries[0][1] / namespaceSum) * 100)}% of CPU is in ${namespaceEntries[0][0]}`,
+      detail: 'Consider spreading models across namespaces if this concentration is unexpected.',
+    })
+  }
+  if (counts.notReady === 0 && rows.length > 0) {
+    insights.push({
+      variant: 'success',
+      title: 'All listed models are ready',
+      detail: `${counts.ready} model${counts.ready === 1 ? '' : 's'} report a Ready condition.`,
+    })
+  }
+
+  return (
+    <section
+      aria-label="Model charts and insights"
+      className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]"
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>Model mix, health and allocation</CardTitle>
+          <CardDescription>
+            {estimated ? 'Estimated from model specs.' : 'Based on pod requests and model status.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6 pt-0 md:grid-cols-3">
+          <DonutChart
+            title="Model health"
+            data={statusData}
+            emptyMessage="No deployed models in this scope."
+          />
+          <DonutChart
+            title="Model kinds"
+            data={kindData}
+            emptyMessage="No deployed models in this scope."
+          />
+          <HorizontalBarList
+            title="Top model consumers"
+            description="Models with the largest CPU requests."
+            data={topConsumers}
+            emptyMessage="No model requests recorded yet."
+          />
+          <div className="md:col-span-3">
+            <DonutChart
+              title="CPU allocation share by namespace"
+              data={namespaceData}
+              valueFormatter={(value) => formatCpu(value)}
+              emptyMessage="No model CPU requests recorded yet."
+            />
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Key insights</CardTitle>
+          <CardDescription>What needs attention in this model fleet.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2.5 pt-0">
+          {insights.map((insight) => (
+            <Alert key={insight.title} variant={insight.variant}>
+              <div className="flex flex-col gap-0.5">
+                <p className="font-semibold">{insight.title}</p>
+                <p className="text-sm text-neutral-dark">{insight.detail}</p>
+              </div>
+            </Alert>
+          ))}
+        </CardContent>
+      </Card>
+    </section>
   )
 }

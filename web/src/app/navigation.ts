@@ -11,6 +11,7 @@ export interface NavItem {
   version: string
   resource: string
   kserve: boolean
+  description?: string
 }
 
 export interface NavSection {
@@ -55,6 +56,7 @@ export function buildNavigation(
         version: found.version,
         resource: found.resource,
         kserve: resource.kserve,
+        description: resource.description,
       })
     }
     if (items.length > 0) {

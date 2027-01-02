@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -71,12 +72,22 @@ func (s *Server) handleOwned(w http.ResponseWriter, r *http.Request, uc *auth.Us
 		writeError(w, http.StatusBadRequest, "owned resources are only available for namespaced resources (namespace path segment must not be '-')")
 		return
 	}
-	ctx := r.Context()
-
-	target, err := uc.Dynamic.Resource(schema.GroupVersionResource{Group: group, Version: version, Resource: resource}).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
+	_, items, err := s.collectOwned(r.Context(), uc, group, version, resource, ns, name)
 	if err != nil {
 		writeKubeError(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":     items,
+		"namespace": ns,
+	})
+}
+
+// collectOwned returns the target and the resources KServe created for it.
+func (s *Server) collectOwned(ctx context.Context, uc *auth.UserClients, group, version, resource, ns, name string) (*unstructured.Unstructured, []ownedItem, error) {
+	target, err := uc.Dynamic.Resource(schema.GroupVersionResource{Group: group, Version: version, Resource: resource}).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return nil, nil, err
 	}
 
 	uid := string(target.GetUID())
@@ -90,7 +101,6 @@ func (s *Server) handleOwned(w http.ResponseWriter, r *http.Request, uc *auth.Us
 
 	items := make([]ownedItem, 0)
 	seen := map[string]bool{}
-	added := map[string]bool{}
 	add := func(c ownedCandidate, obj *unstructured.Unstructured) {
 		gvrKey := c.group + "/" + c.version + "/" + c.resource
 		key := gvrKey + "/" + obj.GetNamespace() + "/" + obj.GetName()
@@ -107,7 +117,6 @@ func (s *Server) handleOwned(w http.ResponseWriter, r *http.Request, uc *auth.Us
 			Name:      obj.GetName(),
 			Object:    obj.Object,
 		})
-		added[key] = true
 	}
 
 	podSelectors := make([]string, 0)
@@ -181,11 +190,7 @@ func (s *Server) handleOwned(w http.ResponseWriter, r *http.Request, uc *auth.Us
 		}
 		return items[i].Name < items[j].Name
 	})
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"items":     items,
-		"namespace": ns,
-	})
+	return target, items, nil
 }
 
 // matchLabelsSelector turns a workload's spec.selector.matchLabels into a

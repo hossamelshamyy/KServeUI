@@ -20,6 +20,8 @@ export interface ComboboxOption {
   value: string
   label: string
   detail?: string
+  /** Accessible tooltip text describing the option. */
+  description?: string
 }
 
 export interface ComboboxProps {
@@ -465,7 +467,13 @@ function ComboboxInner({
                       'data-[selected=true]:bg-primary/10 data-[selected=true]:text-primary',
                     )}
                   >
-                    <span className="flex min-w-0 flex-col">
+                    <span
+                      className="flex min-w-0 flex-col"
+                      title={
+                        option.description ??
+                        (option.detail ? `${option.label} — ${option.detail}` : option.label)
+                      }
+                    >
                       <span className="truncate font-medium">{option.label}</span>
                       {option.detail && (
                         <span className="truncate text-xs text-neutral-dark">{option.detail}</span>

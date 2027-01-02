@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-content">
+      <div className="flex w-full">
         {sidebarOpen && (
           <button
             type="button"
@@ -218,6 +218,16 @@ function Sidebar() {
               Deployed models
             </Link>
           </li>
+          <li>
+            <Link to="/models/cache" className={navLinkClass}>
+              Model cache
+            </Link>
+          </li>
+          <li>
+            <Link to="/crds" className={navLinkClass}>
+              All CRDs
+            </Link>
+          </li>
         </ul>
       </div>
       {navigation.map((section) => (
@@ -231,6 +241,7 @@ function Sidebar() {
                 <Link
                   to="/k/$group/$version/$resource"
                   params={{ group: item.group, version: item.version, resource: item.resource }}
+                  title={item.description}
                   className="block rounded-control px-2 py-1.5 text-sm text-foreground no-underline hover:bg-neutral-light data-[status=active]:bg-primary/10 data-[status=active]:font-semibold data-[status=active]:text-primary"
                 >
                   {item.label}

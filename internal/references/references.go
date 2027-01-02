@@ -15,6 +15,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
@@ -45,6 +46,7 @@ type Source struct {
 type entry struct {
 	ID         string   `json:"id"`
 	Title      string   `json:"title"`
+	Resolver   string   `json:"resolver"`
 	Sources    []Source `json:"sources"`
 	ListPath   string   `json:"listPath"`
 	ValuePath  string   `json:"valuePath"`
@@ -84,6 +86,7 @@ type Result struct {
 	Options   []Option          `json:"options"`
 	Forbidden []ForbiddenSource `json:"forbidden,omitempty"`
 	Truncated bool              `json:"truncated,omitempty"`
+	Hint      string            `json:"hint,omitempty"`
 }
 
 // Load parses the embedded registry.
@@ -97,7 +100,7 @@ func Load() (*Registry, error) {
 	}
 	reg := &Registry{entries: make(map[string]entry, len(file.Entries))}
 	for _, e := range file.Entries {
-		if e.ID == "" || e.ValuePath == "" || len(e.Sources) == 0 {
+		if e.ID == "" || (e.Resolver == "" && (e.ValuePath == "" || len(e.Sources) == 0)) {
 			return nil, fmt.Errorf("reference entry %q needs an id, valuePath and sources", e.ID)
 		}
 		if e.LabelPath == "" {
@@ -121,7 +124,7 @@ func Load() (*Registry, error) {
 // so Secrets and ConfigMaps are never read with their payloads. Sources that
 // are forbidden to the user are reported in Result.Forbidden; other source
 // errors (for example a missing CRD) skip that source.
-func (r *Registry) Resolve(ctx context.Context, uc *auth.UserClients, id, namespace, search string, limit int) (*Result, error) {
+func (r *Registry) Resolve(ctx context.Context, uc *auth.UserClients, id, namespace, search string, limit int, params map[string]string) (*Result, error) {
 	e, ok := r.entries[id]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrUnknown, id)
@@ -143,6 +146,14 @@ func (r *Registry) Resolve(ctx context.Context, uc *auth.UserClients, id, namesp
 		return strings.Contains(strings.ToLower(option.Label), needle) ||
 			strings.Contains(strings.ToLower(option.Value), needle) ||
 			strings.Contains(strings.ToLower(option.Detail), needle)
+	}
+
+	if e.Resolver != "" {
+		if err := resolveDependent(ctx, uc, e.Resolver, namespace, params, needle, result, seen); err != nil {
+			return nil, err
+		}
+		finalizeResult(result, needle, limit)
+		return result, nil
 	}
 
 	for _, source := range e.Sources {
@@ -221,6 +232,20 @@ func (r *Registry) Resolve(ctx context.Context, uc *auth.UserClients, id, namesp
 		}
 	}
 
+	finalizeResult(result, needle, limit)
+	return result, nil
+}
+
+func optionMatches(option Option, needle string) bool {
+	if needle == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(option.Label), needle) ||
+		strings.Contains(strings.ToLower(option.Value), needle) ||
+		strings.Contains(strings.ToLower(option.Detail), needle)
+}
+
+func finalizeResult(result *Result, needle string, limit int) {
 	sort.Slice(result.Options, func(i, j int) bool {
 		left := strings.ToLower(result.Options[i].Label)
 		right := strings.ToLower(result.Options[j].Label)
@@ -233,7 +258,143 @@ func (r *Registry) Resolve(ctx context.Context, uc *auth.UserClients, id, namesp
 		result.Options = result.Options[:limit]
 		result.Truncated = true
 	}
-	return result, nil
+}
+
+func resolveDependent(ctx context.Context, uc *auth.UserClients, resolver, namespace string, params map[string]string, needle string, result *Result, seen map[string]bool) error {
+	add := func(option Option) {
+		if option.Value == "" || seen[option.Value] || !optionMatches(option, needle) {
+			return
+		}
+		seen[option.Value] = true
+		result.Options = append(result.Options, option)
+	}
+	switch resolver {
+	case "gatewaySections":
+		gateway := strings.TrimSpace(params["gateway"])
+		if gateway == "" {
+			result.Hint = "Select a gateway to list its sections."
+			return nil
+		}
+		gatewayNamespace := strings.TrimSpace(params["gatewayNamespace"])
+		if gatewayNamespace == "" {
+			gatewayNamespace = namespace
+		}
+		if gatewayNamespace == "" {
+			result.Hint = "Select the gateway namespace to list its sections."
+			return nil
+		}
+		gvr := schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways"}
+		obj, err := uc.Dynamic.Resource(gvr).Namespace(gatewayNamespace).Get(ctx, gateway, metav1.GetOptions{})
+		if err != nil {
+			if apierrors.IsForbidden(err) {
+				result.Forbidden = append(result.Forbidden, forbiddenSource("gateway.networking.k8s.io", Source{
+					Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways", Scope: "namespace",
+				}, err))
+				return nil
+			}
+			if apierrors.IsNotFound(err) {
+				result.Hint = fmt.Sprintf("Gateway %s/%s was not found.", gatewayNamespace, gateway)
+				return nil
+			}
+			return err
+		}
+		listeners, _, err := unstructured.NestedSlice(obj.Object, "spec", "listeners")
+		if err != nil {
+			return err
+		}
+		for _, raw := range listeners {
+			listener, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			name := stringAt(listener, "name")
+			if name == "" {
+				continue
+			}
+			detail := stringAt(listener, "protocol")
+			if port := stringAt(listener, "port"); port != "" {
+				detail = strings.TrimSpace(detail + " :" + port)
+			}
+			add(Option{Value: name, Label: name, Detail: detail})
+		}
+		if len(result.Options) == 0 && result.Hint == "" {
+			result.Hint = fmt.Sprintf("Gateway %s/%s has no listener sections.", gatewayNamespace, gateway)
+		}
+	case "llmInferenceServiceConfigs":
+		systemNamespace := strings.TrimSpace(params["systemNamespace"])
+		if systemNamespace == "" {
+			systemNamespace = "kserve"
+		}
+		namespaces := make([]string, 0, 2)
+		if namespace != "" {
+			namespaces = append(namespaces, namespace)
+		}
+		if systemNamespace != "" && systemNamespace != namespace {
+			namespaces = append(namespaces, systemNamespace)
+		}
+		if len(namespaces) == 0 {
+			namespaces = append(namespaces, "default")
+		}
+		gvr := schema.GroupVersionResource{Group: "serving.kserve.io", Version: "v1alpha2", Resource: "llminferenceserviceconfigs"}
+		for _, ns := range namespaces {
+			list, err := uc.Dynamic.Resource(gvr).Namespace(ns).List(ctx, metav1.ListOptions{})
+			if err != nil {
+				if apierrors.IsForbidden(err) {
+					result.Forbidden = append(result.Forbidden, forbiddenSource("serving.kserve.io", Source{
+						Group: "serving.kserve.io", Version: "v1alpha2", Resource: "llminferenceserviceconfigs", Scope: "namespace",
+					}, err))
+					continue
+				}
+				if apierrors.IsNotFound(err) {
+					continue
+				}
+				return err
+			}
+			for i := range list.Items {
+				name := list.Items[i].GetName()
+				add(Option{Value: name, Label: name, Detail: ns})
+			}
+		}
+		if len(result.Options) == 0 && len(result.Forbidden) == 0 && result.Hint == "" {
+			result.Hint = fmt.Sprintf("No LLMInferenceServiceConfigs were found in namespaces %s.", strings.Join(namespaces, ", "))
+		}
+	case "configMapKeys":
+		configMap := strings.TrimSpace(params["configMap"])
+		if configMap == "" {
+			result.Hint = "Select a ConfigMap to list its keys."
+			return nil
+		}
+		if namespace == "" {
+			result.Hint = "Select a namespace to list ConfigMap keys."
+			return nil
+		}
+		cm, err := uc.Typed.CoreV1().ConfigMaps(namespace).Get(ctx, configMap, metav1.GetOptions{})
+		if err != nil {
+			if apierrors.IsForbidden(err) {
+				result.Forbidden = append(result.Forbidden, forbiddenSource("", Source{
+					Group: "core", Version: "v1", Resource: "configmaps", Scope: "namespace",
+				}, err))
+				return nil
+			}
+			if apierrors.IsNotFound(err) {
+				result.Hint = fmt.Sprintf("ConfigMap %s/%s was not found.", namespace, configMap)
+				return nil
+			}
+			return err
+		}
+		for key := range cm.Data {
+			add(Option{Value: key, Label: key})
+		}
+		for key := range cm.BinaryData {
+			add(Option{Value: key, Label: key})
+		}
+		if len(result.Options) == 0 && result.Hint == "" {
+			result.Hint = fmt.Sprintf("ConfigMap %s/%s has no data keys.", namespace, configMap)
+		}
+	default:
+		result.Hint = "Unknown dependent reference resolver."
+	}
+	return nil
 }
 
 func forbiddenSource(group string, source Source, err error) ForbiddenSource {

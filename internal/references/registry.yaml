@@ -105,13 +105,7 @@ entries:
 
   - id: llmInferenceServiceConfigs
     title: LLMInferenceServiceConfigs
-    sources:
-      - group: serving.kserve.io
-        version: v1alpha2
-        resource: llminferenceserviceconfigs
-        scope: namespace
-    valuePath: metadata.name
-    labelPath: metadata.name
+    resolver: llmInferenceServiceConfigs
 
   - id: gateways
     title: Gateways
@@ -153,6 +147,34 @@ entries:
       - group: serving.kserve.io
         version: v1alpha1
         resource: clusterstoragecontainers
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: namespaces
+    title: Namespaces
+    sources:
+      - group: core
+        version: v1
+        resource: namespaces
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name
+
+  - id: gatewaySections
+    title: Gateway sections
+    resolver: gatewaySections
+
+  - id: configMapKeys
+    title: ConfigMap keys
+    resolver: configMapKeys
+
+  - id: localModelNodeGroups
+    title: LocalModel node groups
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: localmodelnodegroups
         scope: cluster
     valuePath: metadata.name
     labelPath: metadata.name

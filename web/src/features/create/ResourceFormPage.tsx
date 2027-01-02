@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import { useCatalog, useOwned, useResource, useSchema } from '@/api/hooks'
+import { useCRDs, useCatalog, useDiscovery, useOwned, useResource, useSchema } from '@/api/hooks'
 import {
   groupSegment,
   namespaceSegment,
@@ -32,7 +32,7 @@ import { Textarea } from '@/design-system/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/design-system/ui/tabs'
 import { QueryError } from '@/features/common/QueryError'
 import { useNamespace } from '@/features/namespaces/NamespaceContext'
-import { findCatalogResource, sectionForResource } from '@/lib/catalog'
+import { findCatalogResource, findDiscovered, sectionForResource } from '@/lib/catalog'
 import { compileResourceSchema, toAjvSchema } from '@/lib/kubernetesSchema'
 import {
   explainKubeError,
@@ -41,6 +41,7 @@ import {
 } from '@/lib/kubeErrors'
 import { overlayFor } from '@/lib/overlays'
 import { detectTransitions } from '@/lib/transitions'
+import { GenericResourceForm } from './GenericResourceForm'
 import { PrefillCompatibilityNotice } from './PrefillCompatibilityNotice'
 import { SchemaForm } from './SchemaForm'
 import {
@@ -101,7 +102,104 @@ function itemPath(gvr: Gvr, namespace: string, name: string): string {
   return `${collectionPath(gvr)}/${namespaceSegment(namespace)}/${encodeURIComponent(name)}`
 }
 
+/**
+ * Routes for catalog resources use the schema-driven form. Other installed
+ * CRDs fall back to a YAML-only form backed by server-side dry-run validation.
+ */
 export function ResourceFormPage() {
+  const params = useParams({ strict: false }) as
+    | { group?: string; version?: string; resource?: string; namespace?: string; name?: string }
+    | undefined
+  const search = useSearch({ strict: false }) as { clone?: string; namespace?: string } | undefined
+  const locationState = useRouterState({ select: (state) => state.location.state }) as
+    { cloneObject?: Record<string, unknown> } | undefined
+  const { namespace: selectedNamespace } = useNamespace()
+  const { data: catalog, isPending: catalogPending } = useCatalog()
+  const { data: discovery, isPending: discoveryPending } = useDiscovery()
+  const { data: crdList, isPending: crdsPending } = useCRDs()
+
+  const gvr: Gvr = {
+    group: params?.group === 'core' ? '' : (params?.group ?? ''),
+    version: params?.version ?? '',
+    resource: params?.resource ?? '',
+  }
+  const entry = findCatalogResource(catalog, gvr)
+
+  if (catalogPending) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading form">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-10 w-80" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+  if (entry?.kserve) {
+    return <CatalogResourceForm />
+  }
+  if (discoveryPending || crdsPending) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading form">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-10 w-80" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  const discovered = findDiscovered(discovery, gvr.group, gvr.resource)
+  const crd = crdList?.crds.find(
+    (item) => item.group === (gvr.group || 'core') && item.plural === gvr.resource,
+  )
+  if (!discovered && !crd) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-2xl font-bold tracking-tight">Unknown resource</h1>
+        <Alert variant="danger">
+          {gvr.resource || 'This resource'} in version {gvr.version || 'unknown'} is neither part of
+          the KServe catalog nor an installed CustomResourceDefinition.
+        </Alert>
+      </div>
+    )
+  }
+
+  const isEdit = Boolean(params?.name && params?.namespace)
+  const editNamespace = params?.namespace === '-' ? '' : (params?.namespace ?? '')
+  const editName = params?.name ?? ''
+  const cloneName =
+    !isEdit && typeof search?.clone === 'string' && search.clone !== '' ? search.clone : undefined
+  const cloneNamespace =
+    typeof search?.namespace === 'string' && search.namespace !== ''
+      ? search.namespace
+      : selectedNamespace || 'default'
+  const defaultNamespace = selectedNamespace || 'default'
+  const cloneObject =
+    !isEdit && cloneName && locationState?.cloneObject && isJsonObject(locationState.cloneObject)
+      ? locationState.cloneObject
+      : undefined
+  const kind = discovered?.kind ?? crd?.kind ?? gvr.resource
+  const namespaced = discovered ? discovered.namespaced : crd?.scope !== 'Cluster'
+  const version = discovered?.version ?? crd?.preferredVersion ?? gvr.version
+  const apiVersion = gvr.group === '' ? version : `${gvr.group}/${version}`
+
+  return (
+    <GenericResourceForm
+      gvr={{ ...gvr, version }}
+      kind={kind}
+      apiVersion={apiVersion}
+      namespaced={namespaced}
+      isEdit={isEdit}
+      editNamespace={editNamespace}
+      editName={editName}
+      cloneName={cloneName}
+      cloneObject={cloneObject}
+      cloneNamespace={cloneNamespace}
+      defaultNamespace={defaultNamespace}
+    />
+  )
+}
+
+function CatalogResourceForm() {
   const params = useParams({ strict: false }) as
     | { group?: string; version?: string; resource?: string; namespace?: string; name?: string }
     | undefined
@@ -353,11 +451,11 @@ export function ResourceFormPage() {
     setClientIssues([])
     setValidating(true)
     try {
-      const current = await withLatestResourceVersion(values)
+      let current = await withLatestResourceVersion(values)
       if (!clientValidate(current)) {
         return
       }
-      const result = await api.post<ValidateResult>(
+      let result = await api.post<ValidateResult>(
         '/validate',
         {
           group: gvr.group === '' ? 'core' : gvr.group,
@@ -370,6 +468,28 @@ export function ResourceFormPage() {
         },
         {},
       )
+      // A controller may update status while the form is open. Retry once
+      // with the latest resourceVersion instead of showing a conflict.
+      if (
+        !result.valid &&
+        isEdit &&
+        /object has been modified|latest version and try again/i.test(result.message ?? '')
+      ) {
+        current = await withLatestResourceVersion(current)
+        result = await api.post<ValidateResult>(
+          '/validate',
+          {
+            group: gvr.group === '' ? 'core' : gvr.group,
+            version: gvr.version,
+            resource: gvr.resource,
+            namespace: objectNamespace(current),
+            name: objectName(current),
+            method: 'PUT',
+            object: current,
+          },
+          {},
+        )
+      }
       if (!result.valid) {
         setReview(null)
         setErrorsByPath(errorsByField(result.fieldErrors))
@@ -914,6 +1034,9 @@ export function ResourceFormPage() {
           </Badge>
         </div>
         {subtitle && <p className="text-sm text-neutral-dark">{subtitle}</p>}
+        {entry.description && (
+          <p className="max-w-3xl text-sm text-neutral-dark">{entry.description}</p>
+        )}
       </header>
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>

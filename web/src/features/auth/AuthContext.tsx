@@ -23,6 +23,7 @@ import {
 import type { NonResourceRule, ResourceRule, Verification } from '@/api/types'
 
 export type AuthStatus = 'loading' | 'anonymous' | 'authenticated'
+export type RulesStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface AuthContextValue {
   status: AuthStatus
@@ -32,9 +33,11 @@ export interface AuthContextValue {
   nonResourceRules: NonResourceRule[]
   /** The namespace the current rules were computed for. */
   rulesNamespace: string
+  /** Whether the permission rules are idle, loading, ready or failed. */
+  rulesStatus: RulesStatus
   /** Explains a saved token that the cluster rejected, shown on the login page. */
   notice: string | null
-  login: (token: string, remember?: boolean) => Promise<void>
+  login: (token: string, remember?: boolean, namespace?: string) => Promise<void>
   logout: () => void
   refreshRules: (namespace: string) => Promise<void>
 }
@@ -56,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(() => (getToken() ? 'loading' : 'anonymous'))
   const [verification, setVerification] = useState<Verification | null>(null)
   const [rulesNamespace, setRulesNamespace] = useState('default')
+  const [rulesStatus, setRulesStatus] = useState<RulesStatus>('idle')
   const [notice, setNotice] = useState<string | null>(null)
   const rulesGeneration = useRef(0)
 
@@ -66,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false
     const generation = ++rulesGeneration.current
+    setRulesStatus('loading')
     void (async () => {
       try {
         const result = await verifyToken()
@@ -74,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setVerification(result)
         setNotice(null)
+        setRulesNamespace('default')
+        setRulesStatus('ready')
         setStatus('authenticated')
       } catch {
         if (cancelled || generation !== rulesGeneration.current) {
@@ -81,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         storeToken(null)
         setVerification(null)
+        setRulesStatus('error')
         setNotice(RESTORE_FAILED_NOTICE)
         setStatus('anonymous')
       }
@@ -104,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         storeToken(null)
         rulesGeneration.current += 1
         setVerification(null)
+        setRulesStatus('idle')
         setNotice(null)
         setStatus('anonymous')
         return
@@ -112,11 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!token) {
         rulesGeneration.current += 1
         setVerification(null)
+        setRulesStatus('idle')
         setNotice(null)
         setStatus('anonymous')
         return
       }
       const generation = ++rulesGeneration.current
+      setRulesStatus('loading')
       setStatus('loading')
       void (async () => {
         try {
@@ -127,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setVerification(result)
           setNotice(null)
           setRulesNamespace('default')
+          setRulesStatus('ready')
           setStatus('authenticated')
         } catch {
           if (generation !== rulesGeneration.current) {
@@ -134,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           storeToken(null)
           setVerification(null)
+          setRulesStatus('error')
           setNotice(RESTORE_FAILED_NOTICE)
           setStatus('anonymous')
         }
@@ -143,22 +156,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', handleStorage)
   }, [])
 
-  const login = useCallback(async (token: string, remember = true) => {
+  const login = useCallback(async (token: string, remember = true, namespace?: string) => {
     const trimmed = token.trim()
     if (trimmed === '') {
       throw new Error('Enter a Kubernetes token to continue.')
     }
+    const target = namespace?.trim() || 'default'
     rulesGeneration.current += 1
     setNotice(null)
+    setRulesStatus('loading')
     storeToken(trimmed, remember)
     try {
-      const result = await verifyToken()
+      const result = await verifyToken(target)
       setVerification(result)
-      setRulesNamespace('default')
+      setRulesNamespace(target)
+      setRulesStatus('ready')
       setStatus('authenticated')
     } catch (error) {
       storeToken(null)
       setVerification(null)
+      setRulesStatus('error')
       setStatus('anonymous')
       if (error instanceof ApiError) {
         throw error
@@ -171,6 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     rulesGeneration.current += 1
     storeToken(null)
     setVerification(null)
+    setRulesStatus('idle')
     setNotice(null)
     setStatus('anonymous')
   }, [])
@@ -178,6 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshRules = useCallback(async (namespace: string) => {
     const target = namespace.trim() === '' ? 'default' : namespace.trim()
     const generation = ++rulesGeneration.current
+    setRulesStatus('loading')
     try {
       const result = await verifyToken(target)
       if (generation !== rulesGeneration.current || !getToken()) {
@@ -193,8 +212,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : previous,
       )
       setRulesNamespace(target)
+      setRulesStatus('ready')
     } catch {
-      // Keep the previous rules; the next namespace change retries.
+      if (generation === rulesGeneration.current) {
+        setRulesStatus('error')
+      }
     }
   }, [])
 
@@ -206,12 +228,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resourceRules: verification?.resourceRules ?? [],
       nonResourceRules: verification?.nonResourceRules ?? [],
       rulesNamespace,
+      rulesStatus,
       notice,
       login,
       logout,
       refreshRules,
     }),
-    [status, verification, rulesNamespace, notice, login, logout, refreshRules],
+    [status, verification, rulesNamespace, rulesStatus, notice, login, logout, refreshRules],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

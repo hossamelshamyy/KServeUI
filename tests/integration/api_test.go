@@ -428,7 +428,7 @@ func TestAPI(t *testing.T) {
 		if byID["kserve-controller"] != "error" {
 			t.Errorf("kserve-controller status = %q, want error (no controller Deployment); all = %v", byID["kserve-controller"], byID)
 		}
-		for _, id := range []string{"kserve-version", "deployment-mode", "cert-manager", "gateway-api", "knative", "keda", "leaderworkerset", "istio", "prometheus"} {
+		for _, id := range []string{"kserve-version", "deployment-mode", "cert-manager", "gateway-api", "knative", "keda", "leaderworkerset", "istio", "prometheus", "localmodel"} {
 			if _, ok := byID[id]; !ok {
 				t.Errorf("check %s is missing", id)
 			}
@@ -494,6 +494,129 @@ func TestAPI(t *testing.T) {
 		// Owned resources of a missing object pass the 404 through.
 		status, body = admin.get("/api/v1/owned/serving.kserve.io/v1beta1/inferenceservices/default/missing-isvc")
 		assertStatus(t, status, body, http.StatusNotFound)
+	})
+
+	t.Run("installed CRDs are listed for generic browsing", func(t *testing.T) {
+		status, body := admin.get("/api/v1/cluster/crds")
+		if status != http.StatusOK {
+			t.Fatalf("crds status = %d, body = %s", status, body)
+		}
+		var result struct {
+			CRDs []struct {
+				Group            string   `json:"group"`
+				Kind             string   `json:"kind"`
+				Plural           string   `json:"plural"`
+				Scope            string   `json:"scope"`
+				Versions         []string `json:"versions"`
+				PreferredVersion string   `json:"preferredVersion"`
+				StorageVersion   string   `json:"storageVersion"`
+			} `json:"crds"`
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			t.Fatalf("decode crds: %v", err)
+		}
+		byKind := map[string]bool{}
+		for _, crd := range result.CRDs {
+			byKind[crd.Kind] = true
+			if crd.Plural == "" || crd.PreferredVersion == "" || len(crd.Versions) == 0 {
+				t.Errorf("incomplete CRD info: %+v", crd)
+			}
+			if crd.Kind == "InferenceService" && (crd.Group != "serving.kserve.io" || crd.Scope != "Namespaced" || crd.StorageVersion != "v1beta1") {
+				t.Errorf("InferenceService CRD = %+v", crd)
+			}
+		}
+		for _, kind := range []string{"InferenceService", "LLMInferenceService", "LocalModelCache", "LocalModelNode"} {
+			if !byKind[kind] {
+				t.Errorf("CRD list misses %s", kind)
+			}
+		}
+	})
+
+	t.Run("dashboard overview aggregates health, events and cache information", func(t *testing.T) {
+		status, body := admin.get("/api/v1/dashboard/overview")
+		if status != http.StatusOK {
+			t.Fatalf("dashboard overview status = %d, body = %s", status, body)
+		}
+		var overview struct {
+			ResourceHealth []struct {
+				Kind  string `json:"kind"`
+				Total int    `json:"total"`
+			} `json:"resourceHealth"`
+			Workloads struct {
+				Total int `json:"total"`
+			} `json:"workloads"`
+			Cache struct {
+				Installed bool `json:"installed"`
+			} `json:"cache"`
+			Insights []struct {
+				ID string `json:"id"`
+			} `json:"insights"`
+		}
+		if err := json.Unmarshal(body, &overview); err != nil {
+			t.Fatalf("decode dashboard overview: %v", err)
+		}
+		if !overview.Cache.Installed {
+			t.Error("localmodel CRDs are installed in envtest, cache.installed should be true")
+		}
+		if len(overview.ResourceHealth) == 0 {
+			t.Error("dashboard overview has no resource health")
+		}
+		if len(overview.Insights) == 0 {
+			t.Error("dashboard overview has no insights")
+		}
+	})
+
+	t.Run("owned graph includes relationships and pod containers", func(t *testing.T) {
+		status, body := admin.get("/api/v1/owned/serving.kserve.io/v1beta1/inferenceservices/default/owned-isvc/graph")
+		if status != http.StatusOK {
+			t.Fatalf("owned graph status = %d, body = %s", status, body)
+		}
+		var graph struct {
+			Target struct {
+				Kind string `json:"kind"`
+				Name string `json:"name"`
+			} `json:"target"`
+			Nodes []struct {
+				Kind       string `json:"kind"`
+				Name       string `json:"name"`
+				Containers []struct {
+					Name  string `json:"name"`
+					Image string `json:"image"`
+				} `json:"containers"`
+			} `json:"nodes"`
+			Edges []struct {
+				From string `json:"from"`
+				To   string `json:"to"`
+				Type string `json:"type"`
+			} `json:"edges"`
+		}
+		if err := json.Unmarshal(body, &graph); err != nil {
+			t.Fatalf("decode owned graph: %v", err)
+		}
+		if graph.Target.Kind != "InferenceService" || graph.Target.Name != "owned-isvc" {
+			t.Errorf("graph target = %+v", graph.Target)
+		}
+		podFound := false
+		for _, node := range graph.Nodes {
+			if node.Kind == "Pod" && node.Name == "owned-isvc-predictor-abc" {
+				podFound = true
+				if len(node.Containers) != 1 || node.Containers[0].Image != "busybox" {
+					t.Errorf("pod containers = %+v", node.Containers)
+				}
+			}
+		}
+		if !podFound {
+			t.Errorf("graph misses the selected pod: %+v", graph.Nodes)
+		}
+		hasSelectorEdge := false
+		for _, edge := range graph.Edges {
+			if edge.Type == "selector" {
+				hasSelectorEdge = true
+			}
+		}
+		if !hasSelectorEdge {
+			t.Errorf("graph has no selector edge: %+v", graph.Edges)
+		}
 	})
 
 	t.Run("references resolve options with the user's permissions", func(t *testing.T) {
@@ -627,6 +750,60 @@ func TestAPI(t *testing.T) {
 		}
 		if len(secretsResult.Options) != 0 || len(secretsResult.Forbidden) == 0 {
 			t.Errorf("nobody secret options = %+v forbidden = %+v, want no options and a forbidden source", secretsResult.Options, secretsResult.Forbidden)
+		}
+
+		if _, err := kubeClient.CoreV1().ConfigMaps("default").Create(context.Background(), &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "epp-config", Namespace: "default"},
+			Data:       map[string]string{"plugins.yaml": "a", "b.yaml": "b"},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatalf("create configmap: %v", err)
+		}
+		status, body = admin.get("/api/v1/references/configMapKeys?namespace=default&configMap=epp-config")
+		if status != http.StatusOK {
+			t.Fatalf("configMapKeys status = %d, body = %s", status, body)
+		}
+		secretsResult.Options = nil
+		secretsResult.Truncated = false
+		if err := json.Unmarshal(body, &secretsResult); err != nil {
+			t.Fatalf("decode configMapKeys: %v", err)
+		}
+		if len(secretsResult.Options) != 2 || secretsResult.Options[0].Value != "b.yaml" || secretsResult.Options[1].Value != "plugins.yaml" {
+			t.Errorf("configMapKeys options = %+v, want b.yaml then plugins.yaml", secretsResult.Options)
+		}
+
+		status, body = admin.get("/api/v1/references/namespaces")
+		if status != http.StatusOK {
+			t.Fatalf("namespaces reference status = %d, body = %s", status, body)
+		}
+		secretsResult.Options = nil
+		if err := json.Unmarshal(body, &secretsResult); err != nil {
+			t.Fatalf("decode namespace references: %v", err)
+		}
+		foundDefault := false
+		for _, option := range secretsResult.Options {
+			if option.Value == "default" {
+				foundDefault = true
+			}
+		}
+		if !foundDefault {
+			t.Errorf("namespace options = %+v, want default", secretsResult.Options)
+		}
+
+		status, body = admin.get("/api/v1/references/gatewaySections?namespace=default")
+		if status != http.StatusOK {
+			t.Fatalf("gatewaySections missing parent status = %d, body = %s", status, body)
+		}
+		var gatewayResult struct {
+			Options []struct {
+				Value string `json:"value"`
+			} `json:"options"`
+			Hint string `json:"hint"`
+		}
+		if err := json.Unmarshal(body, &gatewayResult); err != nil {
+			t.Fatalf("decode gatewaySections: %v", err)
+		}
+		if len(gatewayResult.Options) != 0 || gatewayResult.Hint == "" {
+			t.Errorf("gatewaySections missing parent = %+v, want empty options and hint", gatewayResult)
 		}
 
 		status, body = admin.get("/api/v1/references/does-not-exist")

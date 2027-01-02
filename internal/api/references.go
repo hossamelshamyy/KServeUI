@@ -13,7 +13,8 @@ import (
 )
 
 // handleReference resolves the options of a dynamic reference field.
-// Query parameters: namespace, search and limit.
+// Query parameters: namespace, search, limit and dependent parents such as
+// gateway, gatewayNamespace and configMap.
 func (s *Server) handleReference(w http.ResponseWriter, r *http.Request, uc *auth.UserClients) {
 	q := r.URL.Query()
 	limit := references.DefaultLimit
@@ -26,7 +27,16 @@ func (s *Server) handleReference(w http.ResponseWriter, r *http.Request, uc *aut
 		limit = parsed
 	}
 	id := r.PathValue("id")
-	result, err := s.references.Resolve(r.Context(), uc, id, q.Get("namespace"), q.Get("search"), limit)
+	params := map[string]string{}
+	for key, values := range q {
+		if len(values) > 0 {
+			params[key] = values[0]
+		}
+	}
+	if s.opts.KserveNamespace != "" {
+		params["systemNamespace"] = s.opts.KserveNamespace
+	}
+	result, err := s.references.Resolve(r.Context(), uc, id, q.Get("namespace"), q.Get("search"), limit, params)
 	if err != nil {
 		if errors.Is(err, references.ErrUnknown) {
 			writeError(w, http.StatusNotFound, "unknown reference "+id)

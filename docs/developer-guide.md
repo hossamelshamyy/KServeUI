@@ -85,6 +85,48 @@ interpreter supports the keywords present in the KServe CRDs (`type`,
 `minProperties`/`maxProperties`). CEL rules (`x-kubernetes-validations`) are
 enforced by the API server during the dry-run validation.
 
+## Dependent references and starter templates
+
+Reference fields can depend on a sibling value with `referenceParams` in the
+overlay; the backend resolves `namespaces`, `gatewaySections` (parent
+`gateway`/`gatewayNamespace`) and `configMapKeys` (parent `configMap`). JSON
+fields with a `boilerplate` key get an insert/replace starter template from
+`web/src/lib/boilerplates.ts`; every starter is validated against the generated
+schema in `web/src/lib/boilerplates.test.ts`.
+
+## M10: LocalModel, generic CRDs, EPP, assembly and dashboards
+
+- `hack/dev-cluster.sh` installs the official KServe v0.21 LocalModel addon by
+  default (`KSERVE_UI_INSTALL_LOCALMODEL=false` skips it) and labels the first
+  kind node `kserve/localmodel=worker` so the node agent runs. LocalModel node
+  groups are resolved by the `localModelNodeGroups` reference and selected with
+  the `reference-array` widget; PV/PVC starters live in
+  `web/src/lib/boilerplates.ts`.
+- `GET /api/v1/cluster/crds` lists installed CustomResourceDefinitions with
+  the user's permissions. Discovery now returns every CRD-backed resource;
+  catalog entries with `kserve: false` and unrecognised CRDs use
+  `GenericResourceForm` (YAML only, dry-run `/api/v1/validate`, then create or
+  update).
+- The EPP builder lives in `web/src/lib/epp.ts` (types, presets, validation,
+  summary) and `web/src/features/create/EppBuilder.tsx`. It is wired to
+  `spec.router.scheduler.config.inline` through the `epp` widget.
+- `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
+  builds nodes and typed edges in `internal/api/ownedgraph.go`
+  (`buildOwnedGraph` is the pure edge builder). The **Dependencies** tab
+  lazy-loads `web/src/features/resources/DependencyGraph.tsx`, which renders
+  the layered graph with React Flow (`@xyflow/react`). Graph conversion and
+  state/layer labels are in `web/src/lib/dependencyGraph.ts`; the accessible
+  table and relationship list always remain available below the canvas.
+- `GET /api/v1/dashboard/overview?namespace=` aggregates resource health, pod
+  phases, events, ResourceQuota usage, LocalModel cache stats and insights
+  (`internal/api/dashboard.go`, pure `buildDashboardOverview`). Chart
+  primitives are in `web/src/design-system/Charts.tsx`; their legends and bar
+  labels wrap inside cards to avoid overflow on wide data.
+- The app shell is full width: there is no centered `max-w-content` column.
+- `Release` is still triggered by version tags, but its verify job checks that
+  the tag commit is reachable from `origin/main` before any artifact is built
+  or published.
+
 ## Controller-owned workload transitions
 
 Some edits force KServe to recreate controller-owned workloads because their

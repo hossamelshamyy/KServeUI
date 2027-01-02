@@ -8,6 +8,124 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.6] - 2027-01-02
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Changed
+
+- **Dependency graph replaces the previous assembly view**: removed the old
+  WebGL rendering stack and Assembly tab. The new
+  **Dependencies** tab uses React Flow to show the target resource and the CRDs
+  and resources it depends on in a layered, interactive graph with controls, a
+  minimap, edge labels, a node inspector and an accessible table fallback.
+- **Full-width layout**: removed the centered `max-w-content` content column so
+  pages use the full width after the sidebar.
+- **Dashboard overflow fixes**: donut-chart legends and bar-list labels/details
+  now wrap and constrain correctly inside their cards, preventing long resource
+  names, quota labels and allocation stats from overflowing.
+- **Main-only releases**: tag-triggered releases now verify that the tag commit
+  is reachable from `origin/main` before building or publishing any binary,
+  image, chart or GitHub release. Releases from branch-only tags fail early.
+- **Documentation**: updated the developer guide, README, OpenAPI descriptions
+  and release notes to describe the dependency graph instead of the removed
+  assembly view.
+
+## [0.21.0-ui.5] - 2026-12-29
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Added
+
+- **LocalModel cache tooling**: `make dev-cluster` now installs the official
+  KServe v0.21 LocalModel addon (controller, node agent and the four LocalModel
+  CRDs) and labels the first node for the agent. Cluster checks report the
+  addon, its controller and node agent. A new **Model cache** page
+  (`/models/cache`) summarises ready caches, copies, storage and nodes and
+  lists `LocalModelCache`, `LocalModelNamespaceCache`, `LocalModelNodeGroup`
+  and `LocalModelNode`. `LocalModelCache.spec.nodeGroups` is a reference-array
+  picker fed by existing node groups, the LocalModel forms use a guided
+  two-step wizard, and the LocalModelNodeGroup JSON fields have validated
+  PersistentVolumeClaim and local PersistentVolume starter templates.
+- **All CRDs and YAML-only CRD forms**: new endpoints `GET /api/v1/cluster/crds`
+  and expanded discovery expose every installed CustomResourceDefinition. A new
+  **All CRDs** page (`/crds`) has search, API group and scope filters. The
+  curated catalog now also includes Gateway API (`GRPCRoute`, `TLSRoute`,
+  `ReferenceGrant`, `ListenerSet`), llm-d (`InferenceObjective`,
+  `InferenceModelRewrite`) and workload entries with descriptions. CRDs
+  without an embedded schema are browsed, listed and created/edited/cloned via
+  a YAML-only form with server-side dry-run and strict field validation plus
+  RBAC hints.
+- **EndpointPickerConfig (EPP) builder**: LLMInferenceService and
+  LLMInferenceServiceConfig routing forms now edit
+  `spec.router.scheduler.config.inline`. The builder covers presets (KServe
+  single-profile, KServe P/D, prefix-cache, flow control and empty), plugins,
+  feature gates, request handling, flow control, scheduling profiles,
+  data layer and YAML, preserving unknown fields. It validates plugin/profile
+  references, pickers and weights and shows a plain-language summary plus an
+  accessible request-flow diagram.
+- **Resource dependency data**: new endpoint
+  `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
+  returns nodes (with pod containers) and typed edges for owned/referenced
+  workloads, pods, services, routes, gateways, inference routing, autoscalers,
+  configs and pools.
+- **Richer dashboards**: new endpoint `GET /api/v1/dashboard/overview`
+  aggregates resource health, pod phases and restarts, event types/reasons,
+  LocalModel cache readiness, ResourceQuota pressure and prioritised insights.
+  The dashboard now shows insight alerts, KPI cards and donut/bar charts for
+  model health, pod phases, event types/reasons, CPU allocation by namespace,
+  cluster utilisation, quota pressure and per-kind health, plus optional
+  Prometheus request-rate and p95 latency trends. The Deployed models page adds
+  model health and kind donuts, top CPU consumers, CPU allocation share and
+  key insights.
+- **Tests and docs**: unit tests for dependent reference arrays, LocalModel
+  starters, CRD browsing, generic YAML forms, EPP validation/summary, graph
+  relationships, dashboard aggregation and charts; integration coverage for the
+  new endpoints; and five new Playwright scenarios (dashboard charts, generic
+  CRD creation, EPP preview/save, dependency graph and LocalModel node-group
+  creation).
+
+## [0.21.0-ui.4] - 2026-12-27
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Fixed
+
+- **LLMInferenceServiceConfig dropdown**: `spec.baseRefs[].name` now lists
+  configs from the service namespace and falls back to the `kserve` system
+  namespace, matching KServe's lookup order. Built-in configs such as
+  `kserve-config-llm-template` are selectable from a dropdown instead of
+  falling back to free text when the service namespace has no configs.
+
+## [0.21.0-ui.3] - 2026-12-27
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Added
+
+- **Dependent configuration autocomplete**: new reference sources `namespaces`,
+  `gatewaySections` and `configMapKeys`. Gateway namespace, gateway listener
+  section name and scheduler ConfigMap key fields now filter from the selected
+  parent object; weak/invalid child selections are cleared when a parent
+  changes, and missing parents explain what to select first.
+- **Starter templates** for JSON fields: prefill/main pod templates, prefill
+  worker and worker pods, HTTPRoute spec and InferencePool spec. Existing JSON
+  is never replaced without confirmation, and every starter is validated
+  against the generated schema.
+- **Descriptions and tooltips**: the catalog now carries a description for
+  every KServe resource, shown in the sidebar, list, detail and form pages.
+  Every form field has an accessible info tooltip (curated help or schema
+  metadata: path, type, required/default/enum/pattern), and every selectable
+  option has a description or an "Allowed value" fallback.
+- **First-login permission fix**: `login` now verifies rules for the selected
+  namespace instead of the default namespace; `rulesStatus` makes loading
+  visible and `ResourceListPage` retries the rules review for its target
+  namespace, so Create is not left disabled until a refresh.
+
 ## [0.21.0-ui.2] - 2026-12-24
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -166,6 +284,10 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.6...HEAD
+[0.21.0-ui.6]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.5...v0.21.0-ui.6
+[0.21.0-ui.5]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...v0.21.0-ui.5
+[0.21.0-ui.4]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...v0.21.0-ui.4
+[0.21.0-ui.3]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.2...v0.21.0-ui.3
 [0.21.0-ui.2]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0...v0.21.0-ui.2
 [0.21.0]: https://github.com/hossamelshamyy/KServeUI/releases/tag/v0.21.0

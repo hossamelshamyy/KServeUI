@@ -4,7 +4,15 @@
 import type { JsonObject } from './schemaPath'
 import { schemaProperties } from './schemaPath'
 
-export type Widget = 'reference' | 'accelerator' | 'json' | 'textarea' | 'topology' | 'placement'
+export type Widget =
+  | 'reference'
+  | 'reference-array'
+  | 'epp'
+  | 'accelerator'
+  | 'json'
+  | 'textarea'
+  | 'topology'
+  | 'placement'
 
 export interface VisibleWhen {
   path: string
@@ -19,6 +27,12 @@ export interface FieldOverlay {
   widget?: Widget
   /** Reference registry id for widget "reference". */
   reference?: string
+  /** Query parameter -> sibling field path for dependent reference fields. */
+  referenceParams?: Record<string, string>
+  /** Curated starter key for widget "json". */
+  boilerplate?: string
+  /** Curated descriptions for enum/reference option values. */
+  optionDescriptions?: Record<string, string>
   /** Root path the widget writes to (accelerator picker, topology, placement). */
   targetPath?: string
   placeholder?: string
@@ -194,7 +208,16 @@ const inferenceService: Overlay = {
       help: '0 enables scale-to-zero where supported.',
     },
     'spec.predictor.maxReplicas': { label: 'Maximum replicas' },
-    'spec.predictor.scaleMetric': { label: 'Scale metric', placeholder: 'concurrency or rps' },
+    'spec.predictor.scaleMetric': {
+      label: 'Scale metric',
+      placeholder: 'concurrency or rps',
+      optionDescriptions: {
+        cpu: 'Scale on CPU utilization.',
+        memory: 'Scale on memory utilization.',
+        concurrency: 'Scale on concurrent requests.',
+        rps: 'Scale on requests per second.',
+      },
+    },
     'spec.predictor.scaleTarget': { label: 'Scale target' },
     'spec.predictor.canaryTrafficPercent': {
       label: 'Canary traffic percent',
@@ -262,6 +285,7 @@ const llmFields: Record<string, FieldOverlay> = {
   'spec.prefill.template': {
     label: 'Prefill pod template',
     widget: 'json',
+    boilerplate: 'prefillPodTemplate',
     placeholder: '{}',
     help: 'Pod spec for the prefill workload (containers with image and resources, volumes, env). The bundled KServe prefill preset uses a CUDA image; set a CPU-compatible template on clusters without GPUs.',
     visibleWhen: { path: 'spec.prefill', exists: true },
@@ -269,6 +293,7 @@ const llmFields: Record<string, FieldOverlay> = {
   'spec.prefill.worker': {
     label: 'Prefill worker pod template',
     widget: 'json',
+    boilerplate: 'prefillWorkerPods',
     placeholder: '{}',
     help: 'Optional multi-node prefill worker pod template.',
     visibleWhen: { path: 'spec.prefill', exists: true },
@@ -296,8 +321,24 @@ const llmFields: Record<string, FieldOverlay> = {
     label: 'Gateway',
     widget: 'reference',
     reference: 'gateways',
+    referenceParams: { namespace: 'namespace' },
+    help: 'Gateway the router attaches routes to. Use the gateway namespace field to look in another namespace.',
   },
-  'spec.router.gateway.refs[].namespace': { label: 'Gateway namespace' },
+  'spec.router.gateway.refs[].namespace': {
+    label: 'Gateway namespace',
+    widget: 'reference',
+    reference: 'namespaces',
+    placeholder: 'Service namespace',
+    help: 'Namespace of the referenced Gateway. Leave empty to use the service namespace.',
+  },
+  'spec.router.gateway.refs[].sectionName': {
+    label: 'Gateway section',
+    widget: 'reference',
+    reference: 'gatewaySections',
+    referenceParams: { gateway: 'name', gatewayNamespace: 'namespace' },
+    placeholder: 'Optional listener section',
+    help: 'Listener section inside the selected Gateway. Select the Gateway first to list its sections.',
+  },
   'spec.router.route.http.refs': {
     label: 'HTTPRoutes',
     help: 'Existing HTTPRoutes the service should use instead of creating one.',
@@ -319,8 +360,24 @@ const llmFields: Record<string, FieldOverlay> = {
     reference: 'configMaps',
     help: 'ConfigMap holding the endpoint picker configuration.',
   },
+  'spec.router.scheduler.config.ref.key': {
+    label: 'Scheduler ConfigMap key',
+    widget: 'reference',
+    reference: 'configMapKeys',
+    referenceParams: { configMap: 'name' },
+    help: 'Data key inside the selected ConfigMap that holds the endpoint picker configuration.',
+  },
+  'spec.router.scheduler.config.inline': {
+    label: 'Endpoint Picker (EPP) configuration',
+    widget: 'epp',
+    help: 'Inline EndpointPickerConfig read by EPP at startup. Leave empty to use the referenced ConfigMap or the KServe default.',
+  },
   'spec.router.scheduler.replicas': { label: 'Scheduler replicas' },
-  'spec.template': { label: 'Pod template (JSON object)', widget: 'json' },
+  'spec.template': {
+    label: 'Pod template (JSON object)',
+    widget: 'json',
+    boilerplate: 'podTemplate',
+  },
   'spec.template.nodeSelector': {
     label: 'Main workload placement',
     widget: 'placement',
@@ -334,9 +391,21 @@ const llmFields: Record<string, FieldOverlay> = {
     help: 'Where the separate prefill workload can run in Prefill/Decode disaggregated mode.',
     visibleWhen: { path: 'spec.prefill', exists: true },
   },
-  'spec.worker': { label: 'Worker pods (JSON object)', widget: 'json' },
-  'spec.router.route.http.spec': { label: 'HTTPRoute spec (JSON object)', widget: 'json' },
-  'spec.router.scheduler.pool.spec': { label: 'InferencePool spec (JSON object)', widget: 'json' },
+  'spec.worker': {
+    label: 'Worker pods (JSON object)',
+    widget: 'json',
+    boilerplate: 'workerPods',
+  },
+  'spec.router.route.http.spec': {
+    label: 'HTTPRoute spec (JSON object)',
+    widget: 'json',
+    boilerplate: 'httpRouteSpec',
+  },
+  'spec.router.scheduler.pool.spec': {
+    label: 'InferencePool spec (JSON object)',
+    widget: 'json',
+    boilerplate: 'inferencePoolSpec',
+  },
 }
 
 const llmInferenceService: Overlay = {
@@ -391,6 +460,8 @@ const llmInferenceService: Overlay = {
         'spec.router.route.http.refs',
         'spec.router.scheduler.pool.ref.name',
         'spec.router.scheduler.config.ref.name',
+        'spec.router.scheduler.config.ref.key',
+        'spec.router.scheduler.config.inline',
         'spec.router.scheduler.replicas',
       ],
     },
@@ -608,10 +679,29 @@ const llmInferenceServiceConfig: Overlay = {
       fields: ['spec.template.nodeSelector', 'spec.prefill.template.nodeSelector'],
     },
     {
+      id: 'routing',
+      title: 'Routing',
+      description: 'Gateways, routes and the inference scheduler.',
+      fields: [
+        'spec.router.gateway.refs',
+        'spec.router.route.http.refs',
+        'spec.router.scheduler.pool.ref.name',
+        'spec.router.scheduler.config.ref.name',
+        'spec.router.scheduler.config.ref.key',
+        'spec.router.scheduler.config.inline',
+        'spec.router.scheduler.replicas',
+      ],
+    },
+    {
       id: 'advanced',
       title: 'Advanced',
       advanced: true,
-      fields: ['spec.template', 'spec.worker'],
+      fields: [
+        'spec.template',
+        'spec.worker',
+        'spec.router.route.http.spec',
+        'spec.router.scheduler.pool.spec',
+      ],
     },
   ],
   fields: llmFields,
@@ -641,20 +731,30 @@ const localModelFields: Record<string, FieldOverlay> = {
   },
   'spec.nodeGroups': {
     label: 'Node groups',
-    help: 'Names of the nodes or node groups that cache the model.',
+    widget: 'reference-array',
+    reference: 'localModelNodeGroups',
+    help: 'LocalModelNodeGroups that cache the model. Select existing groups or type names to add.',
   },
   'spec.serviceAccountName': {
     label: 'Service account',
     widget: 'reference',
     reference: 'serviceAccounts',
   },
-  'spec.storage': { label: 'Storage (JSON object)', widget: 'json' },
+  'spec.storage': {
+    label: 'Storage',
+    widget: 'json',
+    help: 'Optional storage credentials reference: a secret key and its parameters (for example key: s3, parameters: {bucket: ...}).',
+  },
 }
 
 const localModelCache: Overlay = {
   kind: 'LocalModelCache',
   hideUnlisted: true,
   sections: localModelSections(false),
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'model', title: 'Model and nodes', sections: ['model'] },
+  ],
   fields: localModelFields,
 }
 
@@ -662,6 +762,10 @@ const localModelNamespaceCache: Overlay = {
   kind: 'LocalModelNamespaceCache',
   hideUnlisted: true,
   sections: localModelSections(true),
+  steps: [
+    { id: 'basics', title: 'Basics', sections: ['basic'] },
+    { id: 'model', title: 'Model and nodes', sections: ['model'] },
+  ],
   fields: localModelFields,
 }
 
@@ -681,8 +785,15 @@ const localModelNodeGroup: Overlay = {
     'spec.persistentVolumeClaimSpec': {
       label: 'PersistentVolumeClaim spec (JSON object)',
       widget: 'json',
+      help: 'PVC template created for each LocalModelCache on every node in this group.',
+      boilerplate: 'localModelPersistentVolumeClaimSpec',
     },
-    'spec.persistentVolumeSpec': { label: 'PersistentVolume spec (JSON object)', widget: 'json' },
+    'spec.persistentVolumeSpec': {
+      label: 'PersistentVolume spec (JSON object)',
+      widget: 'json',
+      help: 'Local PersistentVolume template. Set nodeAffinity to the nodes that host the model directory.',
+      boilerplate: 'localModelPersistentVolumeSpec',
+    },
   },
 }
 

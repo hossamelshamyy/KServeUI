@@ -41,6 +41,41 @@ kserveKinds:
   LocalModelNodeGroup: model-cache
   LocalModelNode: model-cache
 
+descriptions:
+  InferenceService: Serves a model (predictor, optional transformer and explainer) with KServe using Knative or RawDeployment mode.
+  LLMInferenceService: Deploys a large language model with LLM-aware routing, scaling and optional prefill/decode disaggregation.
+  InferenceGraph: Routes inference requests through a graph of InferenceServices using sequence, split or switch routers.
+  TrainedModel: Describes a trained model, its framework, memory requirement and storage location for serving.
+  ServingRuntime: Namespaced runtime template (container, supported model formats and settings) used to serve models.
+  ClusterServingRuntime: Cluster-wide runtime template used to serve models.
+  LLMInferenceServiceConfig: Reusable base configuration merged into LLMInferenceServices.
+  ClusterStorageContainer: Storage initializer container and the URI formats it can download into a model volume.
+  LocalModelCache: Caches a model on selected local node groups so nodes can load it without a remote download.
+  LocalModelNamespaceCache: Namespaced variant of LocalModelCache for caching a model on local node groups.
+  LocalModelNodeGroup: Selects nodes and storage settings for local model caching.
+  LocalModelNode: Records the local models available on one Kubernetes node.
+  GatewayClass: Defines a Gateway implementation class and its controller.
+  Gateway: Provisions a data-plane proxy and its listeners for routing traffic into the cluster.
+  HTTPRoute: Routes HTTP requests from a Gateway to backend services such as an InferencePool.
+  GRPCRoute: Routes gRPC requests from a Gateway to backend services.
+  TLSRoute: Routes TLS (non-terminated) connections from a Gateway to backend services.
+  ReferenceGrant: Allows resources in one namespace to reference resources in another namespace.
+  ListenerSet: Adds dynamic listeners to a Gateway without editing the Gateway object.
+  InferencePool: Groups model-serving pods and an Endpoint Picker (EPP) that selects which pod serves each request.
+  InferenceModel: Declares a model and its criticality for the Inference Gateway / EPP.
+  InferenceObjective: Declares a serving objective and priority for requests handled by the EPP.
+  InferenceModelRewrite: Rewrites model names and targets handled by the llm-d inference scheduler.
+  Ingress: Standard Kubernetes ingress rules for HTTP and HTTPS traffic.
+  VirtualService: Istio routing rules for traffic to services and gateways.
+  Service: A stable network endpoint for a set of pods.
+  HorizontalPodAutoscaler: Scales a workload horizontally based on resource or custom metrics.
+  ScaledObject: KEDA autoscaling definition for workloads and event-driven scaling.
+  Deployment: Kubernetes workload controller that manages replicated pods.
+  LeaderWorkerSet: Kubernetes workload API for multi-node leader/worker groups such as large LLM replicas.
+  Pod: "The smallest deployable unit: one or more containers scheduled together."
+  Node: A worker machine in the cluster and its allocatable capacity.
+  Namespace: A logical partition of cluster resources and permissions.
+
 related:
   - group: gateway.networking.k8s.io
     version: v1
@@ -57,6 +92,26 @@ related:
     resource: httproutes
     kind: HTTPRoute
     section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: grpcroutes
+    kind: GRPCRoute
+    section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: tlsroutes
+    kind: TLSRoute
+    section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: referencegrants
+    kind: ReferenceGrant
+    section: networking
+  - group: gateway.networking.k8s.io
+    version: v1
+    resource: listenersets
+    kind: ListenerSet
+    section: networking
   - group: inference.networking.k8s.io
     version: v1
     resource: inferencepools
@@ -86,6 +141,16 @@ related:
     version: v1alpha2
     resource: inferenceobjectives
     kind: InferenceObjective
+    section: networking
+  - group: llm-d.ai
+    version: v1alpha2
+    resource: inferenceobjectives
+    kind: InferenceObjective
+    section: networking
+  - group: llm-d.ai
+    version: v1alpha2
+    resource: inferencemodelrewrites
+    kind: InferenceModelRewrite
     section: networking
   - group: networking.k8s.io
     version: v1

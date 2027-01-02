@@ -4,7 +4,7 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw } from 'lucide-react'
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { useCatalog, useDiscovery, useResourceList } from '@/api/hooks'
 import { namespaceSegment, type Gvr, type KubeResource } from '@/api/types'
@@ -52,11 +52,30 @@ export function ResourceListPage() {
   const auth = useAuth()
   const targetRulesNamespace = clusterScoped ? 'default' : namespace || 'default'
   const rulesCurrent = auth.rulesNamespace === targetRulesNamespace
+  const creatable = Boolean(entry || discovered)
   const canCreate =
-    Boolean(entry) && rulesCurrent && canDo(auth.resourceRules, 'create', gvr.group, gvr.resource)
-  const createHint = `Create is disabled: your user needs the "create" verb on ${
-    gvr.group === '' ? 'core' : gvr.group
-  }/${gvr.resource} in namespace ${targetRulesNamespace}.`
+    creatable &&
+    rulesCurrent &&
+    auth.rulesStatus !== 'error' &&
+    canDo(auth.resourceRules, 'create', gvr.group, gvr.resource)
+  const createHint = !rulesCurrent
+    ? `Checking permissions for namespace ${targetRulesNamespace}…`
+    : auth.rulesStatus === 'error'
+      ? `Could not check permissions for namespace ${targetRulesNamespace}.`
+      : `Create is disabled: your user needs the "create" verb on ${
+          gvr.group === '' ? 'core' : gvr.group
+        }/${gvr.resource} in namespace ${targetRulesNamespace}.`
+
+  // If a permission refresh was missed (for example during the first login),
+  // retry it when this page needs rules for another namespace.
+  useEffect(() => {
+    if (auth.status !== 'authenticated') {
+      return
+    }
+    if (auth.rulesNamespace !== targetRulesNamespace && auth.rulesStatus !== 'loading') {
+      void auth.refreshRules(targetRulesNamespace)
+    }
+  }, [auth.status, auth.rulesNamespace, auth.rulesStatus, auth.refreshRules, targetRulesNamespace])
 
   const [labelInput, setLabelInput] = useState('')
   const [labelSelector, setLabelSelector] = useState('')
@@ -113,7 +132,7 @@ export function ResourceListPage() {
     setLabelSelector(labelInput.trim())
   }
 
-  const kind = entry?.kind ?? gvr.resource
+  const kind = entry?.kind ?? discovered?.kind ?? gvr.resource
   const items = query.data?.items ?? []
   const showNamespace = !clusterScoped && namespace === ''
 
@@ -133,7 +152,7 @@ export function ResourceListPage() {
             </Badge>
             {clusterScoped && <Badge variant="outline">Cluster-scoped</Badge>}
           </div>
-          {entry && (
+          {creatable && (
             <Button
               asChild={canCreate}
               size="sm"
@@ -150,18 +169,24 @@ export function ResourceListPage() {
                   }}
                 >
                   <Plus aria-hidden="true" />
-                  Create {entry.kind}
+                  Create {kind}
                 </Link>
               ) : (
                 <>
                   <Plus aria-hidden="true" />
-                  Create {entry.kind}
+                  Create {kind}
                 </>
               )}
             </Button>
           )}
         </div>
-        {entry && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
+        {creatable && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
+        {(entry?.description || (!entry && discovered)) && (
+          <p className="max-w-3xl text-sm text-neutral-dark">
+            {entry?.description ??
+              `Custom resource ${discovered?.kind ?? kind} from ${gvr.group}/${gvr.version}. Edit it as YAML; no schema-driven form is embedded for this CRD.`}
+          </p>
+        )}
       </header>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
