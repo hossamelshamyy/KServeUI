@@ -27,11 +27,10 @@ import {
   useAllocations,
   useClusterChecks,
   useDashboardOverview,
-  useNamespaceEvents,
   usePrometheusRange,
   useUiConfig,
 } from '@/api/hooks'
-import type { DashboardInsight, KubeResource, PrometheusResponse } from '@/api/types'
+import type { DashboardInsight, PrometheusResponse } from '@/api/types'
 import { Alert, Skeleton } from '@/design-system/ui/alert'
 import { Badge } from '@/design-system/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/design-system/ui/card'
@@ -44,7 +43,6 @@ import {
 import { QueryError } from '@/features/common/QueryError'
 import { useNamespace } from '@/features/namespaces/NamespaceContext'
 import { CheckStatusBadge } from '@/features/resources/StatusBadge'
-import { resourceAge, resourceName } from '@/lib/resource'
 import { formatCpu, formatMemory } from '@/lib/quantities'
 
 const MODEL_KINDS = ['InferenceService', 'LLMInferenceService', 'InferenceGraph', 'TrainedModel']
@@ -123,7 +121,7 @@ export function DashboardPage() {
           <ChartsSection overview={overview} />
           <section className="grid gap-4 lg:grid-cols-2">
             <ClusterChecksCard />
-            <RecentEventsCard />
+            <RecentEventsCard events={overview.recentEvents} />
           </section>
         </>
       )}
@@ -192,7 +190,7 @@ function KpiSection({
         <CardHeader className="pb-1">
           <CardDescription className="flex items-center gap-1.5">
             <Activity aria-hidden="true" className="size-4 text-primary" />
-            Pods
+            KServe pods
           </CardDescription>
           <CardTitle className="text-3xl">
             {overview.workloads.ready}
@@ -367,9 +365,9 @@ function ChartsSection({
             />
             <DonutChart
               title="Pod phases"
-              description="Phases of pods in this scope."
+              description="Phases of KServe-managed pods in this scope."
               data={phaseData}
-              emptyMessage="No pods found in this scope."
+              emptyMessage="No KServe pods found in this scope."
             />
           </CardContent>
         </Card>
@@ -688,90 +686,50 @@ function ClusterChecksCard() {
   )
 }
 
-function eventTime(object: KubeResource): number {
-  const status = object as KubeResource & {
-    lastTimestamp?: string
-    eventTime?: string
-    metadata?: { creationTimestamp?: string }
-  }
-  const timestamp =
-    status.lastTimestamp ?? status.eventTime ?? status.metadata?.creationTimestamp ?? ''
-  return Date.parse(timestamp) || 0
-}
-
-function RecentEventsCard() {
-  const { namespace } = useNamespace()
-  const query = useNamespaceEvents(namespace)
-  const items = [...(query.data?.items ?? [])]
-    .sort((a, b) => eventTime(b) - eventTime(a))
-    .slice(0, 6)
-
-  if (!namespace) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent events</CardTitle>
-          <CardDescription>Latest Kubernetes events in a namespace.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Alert variant="info">Choose a namespace in the header to see its recent events.</Alert>
-        </CardContent>
-      </Card>
-    )
-  }
-
+function RecentEventsCard({
+  events,
+}: {
+  events: NonNullable<ReturnType<typeof useDashboardOverview>['data']>['recentEvents']
+}) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recent events</CardTitle>
-        <CardDescription>Latest events in namespace {namespace}.</CardDescription>
+        <CardTitle>Recent KServe events</CardTitle>
+        <CardDescription>Latest events about KServe resources and their pods.</CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
-        {query.isPending && (
-          <div className="flex flex-col gap-2" aria-busy="true">
-            <Skeleton className="h-5 w-full" />
-            <Skeleton className="h-5 w-3/4" />
-          </div>
-        )}
-        {query.isError && (
-          <QueryError error={query.error} subject="events" onRetry={() => void query.refetch()} />
-        )}
-        {query.isSuccess && items.length === 0 && (
-          <p className="text-sm text-neutral-dark">No events in this namespace yet.</p>
-        )}
-        {query.isSuccess && items.length > 0 && (
+        {events.length === 0 ? (
+          <p className="text-sm text-neutral-dark">No KServe events in this scope yet.</p>
+        ) : (
           <ul className="flex flex-col gap-2.5">
-            {items.map((event, index) => (
-              <EventRow key={`${resourceName(event)}-${index}`} event={event} />
+            {events.map((event, index) => (
+              <li
+                key={`${event.kind}-${event.name}-${event.reason}-${index}`}
+                className="flex items-start gap-2 text-sm"
+              >
+                <Badge variant={event.type === 'Warning' ? 'danger' : 'secondary'}>
+                  {event.type}
+                </Badge>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate">
+                    <span className="font-semibold">{event.reason}</span>
+                    {event.kind && event.name ? (
+                      <span className="text-neutral-dark">
+                        {' '}
+                        on {event.kind}/{event.name}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="line-clamp-2 text-neutral-dark">{event.message}</p>
+                </div>
+                <span className="shrink-0 text-xs text-neutral-dark">
+                  {event.timestamp ? new Date(event.timestamp).toLocaleTimeString() : ''}
+                </span>
+              </li>
             ))}
           </ul>
         )}
       </CardContent>
     </Card>
-  )
-}
-
-function EventRow({ event }: { event: KubeResource }) {
-  const type = typeof event.type === 'string' ? event.type : 'Normal'
-  const reason = typeof event.reason === 'string' ? event.reason : ''
-  const message = typeof event.message === 'string' ? event.message : ''
-  const involved = event.involvedObject as { kind?: string; name?: string } | undefined
-  return (
-    <li className="flex items-start gap-2 text-sm">
-      <Badge variant={type === 'Warning' ? 'danger' : 'secondary'}>{type}</Badge>
-      <div className="min-w-0 flex-1">
-        <p className="truncate">
-          <span className="font-semibold">{reason}</span>
-          {involved?.kind && involved?.name ? (
-            <span className="text-neutral-dark">
-              {' '}
-              on {involved.kind}/{involved.name}
-            </span>
-          ) : null}
-        </p>
-        <p className="line-clamp-2 text-neutral-dark">{message}</p>
-      </div>
-      <span className="shrink-0 text-xs text-neutral-dark">{resourceAge(event)}</span>
-    </li>
   )
 }

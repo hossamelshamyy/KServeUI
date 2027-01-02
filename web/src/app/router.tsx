@@ -18,6 +18,8 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ModelsPage } from '@/features/models/ModelsPage'
 import { ModelCachePage } from '@/features/models/ModelCachePage'
+import { KernelCachePage } from '@/features/models/KernelCachePage'
+import { EppConfigsPage } from '@/features/epp/EppConfigsPage'
 import { AllCRDsPage } from '@/features/crds/AllCRDsPage'
 import { ResourceFormPage } from '@/features/create/ResourceFormPage'
 import { ResourceDetailPage } from '@/features/resources/ResourceDetailPage'
@@ -111,6 +113,18 @@ const modelCacheRoute = createRoute({
   component: ModelCachePage,
 })
 
+const kernelCacheRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/kernel-cache',
+  component: KernelCachePage,
+})
+
+const eppConfigsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/epps',
+  component: EppConfigsPage,
+})
+
 const allCrdsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/crds',
@@ -132,9 +146,12 @@ const resourceDetailRoute = createRoute({
 const resourceCreateRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/k/$group/$version/$resource/new',
-  validateSearch: (search: Record<string, unknown>): { clone?: string; namespace?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { clone?: string; namespace?: string; kind?: string } => ({
     clone: typeof search.clone === 'string' ? search.clone : undefined,
     namespace: typeof search.namespace === 'string' ? search.namespace : undefined,
+    kind: typeof search.kind === 'string' ? search.kind : undefined,
   }),
   component: ResourceFormPage,
 })
@@ -142,6 +159,9 @@ const resourceCreateRoute = createRoute({
 const resourceEditRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/k/$group/$version/$resource/n/$namespace/$name/edit',
+  validateSearch: (search: Record<string, unknown>): { kind?: string } => ({
+    kind: typeof search.kind === 'string' ? search.kind : undefined,
+  }),
   component: ResourceFormPage,
 })
 
@@ -151,6 +171,8 @@ export const routeTree = rootRoute.addChildren([
   settingsRoute,
   modelsRoute,
   modelCacheRoute,
+  kernelCacheRoute,
+  eppConfigsRoute,
   allCrdsRoute,
   resourceListRoute,
   resourceDetailRoute,

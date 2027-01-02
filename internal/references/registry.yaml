@@ -178,3 +178,13 @@ entries:
         scope: cluster
     valuePath: metadata.name
     labelPath: metadata.name
+
+  - id: kernelCacheNodeGroups
+    title: KernelCache node groups
+    sources:
+      - group: serving.kserve.io
+        version: v1alpha1
+        resource: kernelcachenodegroups
+        scope: cluster
+    valuePath: metadata.name
+    labelPath: metadata.name

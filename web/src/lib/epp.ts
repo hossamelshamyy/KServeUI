@@ -73,6 +73,7 @@ export interface EppSummary {
   steps: EppFlowStep[]
 }
 
+export const REUSABLE_EPP_LABEL = 'kserve-ui/reusable-epp'
 export const EPP_API_VERSION = 'llm-d.ai/v1alpha1'
 export const EPP_KIND = 'EndpointPickerConfig'
 

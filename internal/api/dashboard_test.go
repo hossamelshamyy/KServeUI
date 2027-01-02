@@ -14,22 +14,26 @@ import (
 
 func TestBuildDashboardOverview(t *testing.T) {
 	readyISVC := unstructured.Unstructured{Object: map[string]any{
-		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
+		"metadata": map[string]any{"name": "ready-isvc"},
+		"status":   map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
 	}}
 	failedLLM := unstructured.Unstructured{Object: map[string]any{
-		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "False"}}},
+		"metadata": map[string]any{"name": "failed-llm"},
+		"status":   map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "False"}}},
 	}}
-	unknownISVC := unstructured.Unstructured{Object: map[string]any{}}
+	unknownISVC := unstructured.Unstructured{Object: map[string]any{
+		"metadata": map[string]any{"name": "unknown-isvc"},
+	}}
 	pods := []corev1.Pod{
 		{
-			ObjectMeta: metav1.ObjectMeta{Name: "ready"},
+			ObjectMeta: metav1.ObjectMeta{Name: "ready", Labels: map[string]string{inferenceServiceLabel: "ready-isvc"}},
 			Status: corev1.PodStatus{
 				Phase:      corev1.PodRunning,
 				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
 			},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{Name: "bad"},
+			ObjectMeta: metav1.ObjectMeta{Name: "bad", Labels: map[string]string{appPartOfLabel: llmInferenceServiceValue, appNameLabel: "failed-llm"}},
 			Status: corev1.PodStatus{
 				Phase: corev1.PodPending,
 				ContainerStatuses: []corev1.ContainerStatus{
@@ -38,14 +42,19 @@ func TestBuildDashboardOverview(t *testing.T) {
 			},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{Name: "failed"},
+			ObjectMeta: metav1.ObjectMeta{Name: "failed", Labels: map[string]string{inferenceServiceLabel: "unknown-isvc"}},
 			Status:     corev1.PodStatus{Phase: corev1.PodFailed},
+		},
+		{
+			ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Labels: map[string]string{"app": "other"}},
+			Status:     corev1.PodStatus{Phase: corev1.PodFailed, ContainerStatuses: []corev1.ContainerStatus{{RestartCount: 9}}},
 		},
 	}
 	events := []corev1.Event{
-		{Type: "Warning", Reason: "BackOff"},
-		{Type: "Warning", Reason: "BackOff"},
-		{Type: "Normal", Reason: "Scheduled"},
+		{Type: "Warning", Reason: "BackOff", InvolvedObject: corev1.ObjectReference{Kind: "Pod", Name: "bad"}},
+		{Type: "Warning", Reason: "BackOff", InvolvedObject: corev1.ObjectReference{Kind: "LLMInferenceService", Name: "failed-llm"}},
+		{Type: "Normal", Reason: "Scheduled", InvolvedObject: corev1.ObjectReference{Kind: "Pod", Name: "ready"}},
+		{Type: "Warning", Reason: "Unrelated", InvolvedObject: corev1.ObjectReference{Kind: "Pod", Name: "unrelated"}},
 	}
 	quotas := []corev1.ResourceQuota{{
 		ObjectMeta: metav1.ObjectMeta{Name: "quota", Namespace: "team-a"},
@@ -81,6 +90,14 @@ func TestBuildDashboardOverview(t *testing.T) {
 	}
 	if overview.Events.Total != 3 || overview.Events.Warnings != 2 || overview.Events.Reasons[0].Name != "BackOff" || overview.Events.Reasons[0].Count != 2 {
 		t.Errorf("events = %+v", overview.Events)
+	}
+	if len(overview.RecentEvents) != 3 {
+		t.Fatalf("recent events = %+v, want 3 KServe events", overview.RecentEvents)
+	}
+	for _, event := range overview.RecentEvents {
+		if event.Name == "unrelated" || event.Reason == "Unrelated" {
+			t.Errorf("unrelated event leaked into dashboard: %+v", event)
+		}
 	}
 	if len(overview.Quotas) != 3 || overview.Quotas[0].Resource != "cpu" || overview.Quotas[0].Percent != 95 {
 		t.Errorf("quotas = %+v", overview.Quotas)

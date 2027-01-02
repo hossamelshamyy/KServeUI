@@ -22,9 +22,10 @@ Kubernetes RBAC applies unchanged.
 
 ## Features
 
-- **Dashboard** with actionable insights, KPI cards, pie/donut charts for
-  model health, pod phases, event types and namespace CPU share, quota pressure
-  bars, and optional Prometheus request-rate and latency trends.
+- **KServe-scoped dashboard** with actionable insights, KPI cards, pie/donut
+  charts for model health, KServe-managed pod phases, event types and namespace
+  CPU share, quota pressure bars, and optional Prometheus request-rate and
+  latency trends. Unrelated cluster pods and events are excluded.
 - **Local model cache**: a `/models/cache` page for LocalModelCache,
   LocalModelNamespaceCache, LocalModelNodeGroup and LocalModelNode with copy,
   storage and node status, plus a LocalModel node-group picker and starter
@@ -37,11 +38,22 @@ Kubernetes RBAC applies unchanged.
   LLMInferenceService (presets, plugins, request handling, flow control,
   scheduling profiles, data layer and YAML) with validation, a plain-language
   summary and an accessible request-flow preview.
-- **Dependency graph**: the Dependencies tab of a namespaced resource shows a
-  React Flow graph of the CRDs and resources it depends on, including
-  controller-owned workloads, pods, services, routes, gateways, inference
-  routing, autoscaling, configuration and storage, with zoom/pan, a minimap, a
-  node inspector and an accessible table fallback.
+- **Tiered dependency graph**: the Dependencies tab of a namespaced resource
+  shows a React Flow graph organized into levels from the target KServe
+  resource, through smaller KServe/Gateway CRDs, to native Kubernetes workloads
+  and pods. It follows real references such as `HTTPRoute` backends into
+  `InferencePool`/`Service`, `InferencePool` endpoint-picker Services, workload
+  selectors and pod containers, with zoom/pan, minimap, inspector and an
+  accessible table fallback.
+- **Kernel Cache support**: when the cluster already provides the KServe v0.21
+  KernelCache CRDs, a `/kernel-cache` page lists `KernelCache`,
+  `KernelCacheCapture`, `KernelCacheNodeGroup` and `KernelCacheNode` resources
+  with create/edit forms for the namespaced resources and read-only node
+  reports. It is shown as not installed otherwise.
+- **Reusable EPP configurations**: a sidebar page backed by
+  `LLMInferenceServiceConfig` stores an EndpointPickerConfig once so multiple
+  LLMInferenceServices can reference it through `spec.baseRefs`, instead of
+  repeating the inline EPP configuration for every service.
 - **Full-width layout**: the application uses the full width of the browser
   window after the sidebar, without the previous centered content column and
   large side margins.
@@ -122,6 +134,7 @@ reachable from `main`.
 
 | KServe UI      | KServe   |
 | -------------- | -------- |
+| `0.21.0-ui.7`  | `0.21.0` |
 | `0.21.0-ui.6`  | `0.21.0` |
 | `0.21.0-ui.5`  | `0.21.0` |
 | `0.21.0-ui.4`  | `0.21.0` |
@@ -166,7 +179,7 @@ kubectl create token demo-sa -n demo
 Install the released chart:
 
 ```bash
-helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.6 \
+helm install kserve-ui oci://ghcr.io/hossamelshamyy/kserveui/charts/kserve-ui --version 0.21.0-ui.7 \
   --namespace kserve-ui --create-namespace
 kubectl -n kserve-ui port-forward svc/kserve-ui 8080:80
 ```

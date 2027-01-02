@@ -747,6 +747,128 @@ const localModelFields: Record<string, FieldOverlay> = {
   },
 }
 
+const kernelCacheNodeGroup: Overlay = {
+  kind: 'KernelCacheNodeGroup',
+  hideUnlisted: true,
+  sections: [
+    basicSection(false),
+    {
+      id: 'placement',
+      title: 'Node selection',
+      description:
+        'Nodes selected by this group run the KernelCache agent and can prepare cache artifacts.',
+      fields: ['spec.nodeSelector'],
+    },
+  ],
+  fields: {
+    'spec.nodeSelector': {
+      label: 'Node selector',
+      widget: 'placement',
+      targetPath: 'spec',
+      help: 'Choose a node or add node labels that identify the nodes in this group. Tolerations are written to spec.tolerations.',
+    },
+    'spec.tolerations': { hidden: true },
+  },
+}
+
+const kernelCacheCapture: Overlay = {
+  kind: 'KernelCacheCapture',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'source',
+      title: 'Capture source',
+      description:
+        'The InferenceService workload whose runtime-generated GPU kernel cache is captured.',
+      fields: ['spec.sourceRef.kind', 'spec.sourceRef.name', 'spec.targetImage'],
+    },
+    {
+      id: 'paths',
+      title: 'Cache paths and signing',
+      fields: ['spec.cachePaths', 'spec.signing.profileRef.name'],
+    },
+  ],
+  fields: {
+    'spec.sourceRef.kind': {
+      label: 'Source kind',
+      help: 'KernelCacheCapture currently supports InferenceService workloads only.',
+      optionDescriptions: {
+        InferenceService: 'Capture kernels from an InferenceService predictor pod.',
+      },
+    },
+    'spec.sourceRef.name': {
+      label: 'Source InferenceService',
+      widget: 'reference',
+      reference: 'inferenceServices',
+      help: 'InferenceService running the vLLM workload that produces the kernel cache.',
+    },
+    'spec.targetImage': {
+      label: 'Target OCI image',
+      placeholder: 'registry.example.com/team/vllm-kernels:capture',
+      help: 'Optional registry/repository to push the captured OCI artifact to. Leave empty for automatic target generation when configured.',
+    },
+    'spec.cachePaths': {
+      label: 'Cache paths',
+      widget: 'json',
+      boilerplate: 'kernelCachePaths',
+      help: 'List of container paths and OCI paths to capture from the runtime container.',
+    },
+    'spec.signing.profileRef.name': {
+      label: 'Signing profile',
+      placeholder: 'Optional signing profile name',
+      help: 'Optional signing profile used when the capture artifact is pushed.',
+    },
+  },
+}
+
+const kernelCache: Overlay = {
+  kind: 'KernelCache',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'artifact',
+      title: 'OCI artifact',
+      description:
+        'The immutable OCI artifact holding the captured GPU kernel cache and its compatibility identity.',
+      fields: ['spec.artifact', 'spec.mountType'],
+    },
+    {
+      id: 'target',
+      title: 'Target node group',
+      fields: ['spec.nodeGroupRef.name'],
+    },
+  ],
+  fields: {
+    'spec.artifact': {
+      label: 'Artifact (JSON object)',
+      widget: 'json',
+      help: 'Required: imageReference (immutable digest reference), cachePaths and identity.footprints. spec.artifact is immutable after creation.',
+    },
+    'spec.mountType': {
+      label: 'Mount type',
+      help: 'How the cached artifact is materialized on nodes. Currently only OCI is supported.',
+      optionDescriptions: {
+        oci: 'Materialize the artifact as an OCI image volume with an init container.',
+      },
+    },
+    'spec.nodeGroupRef.name': {
+      label: 'Node group',
+      widget: 'reference',
+      reference: 'kernelCacheNodeGroups',
+      help: 'KernelCacheNodeGroup whose nodes prepare and serve this artifact.',
+    },
+  },
+}
+
+const kernelCacheNode: Overlay = {
+  kind: 'KernelCacheNode',
+  hideUnlisted: true,
+  sections: [basicSection(false)],
+  fields: {},
+}
+
 const localModelCache: Overlay = {
   kind: 'LocalModelCache',
   hideUnlisted: true,
@@ -813,6 +935,28 @@ const localModelNode: Overlay = {
   },
 }
 
+export const reusableEppOverlay: Overlay = {
+  kind: 'LLMInferenceServiceConfig',
+  hideUnlisted: true,
+  sections: [
+    basicSection(true),
+    {
+      id: 'epp',
+      title: 'Reusable Endpoint Picker configuration',
+      description:
+        'This bounded LLMInferenceServiceConfig stores only an inline EndpointPickerConfig. Reference it from one or more LLMInferenceServices in spec.baseRefs.',
+      fields: ['spec.router.scheduler.config.inline'],
+    },
+  ],
+  fields: {
+    'spec.router.scheduler.config.inline': {
+      label: 'Endpoint Picker (EPP) configuration',
+      widget: 'epp',
+      help: 'Reusable inline EndpointPickerConfig consumed by EPP when an LLMInferenceService references this configuration through spec.baseRefs.',
+    },
+  },
+}
+
 export const overlays: Record<string, Overlay> = {
   InferenceService: inferenceService,
   LLMInferenceService: llmInferenceService,
@@ -826,6 +970,10 @@ export const overlays: Record<string, Overlay> = {
   LocalModelNamespaceCache: localModelNamespaceCache,
   LocalModelNodeGroup: localModelNodeGroup,
   LocalModelNode: localModelNode,
+  KernelCache: kernelCache,
+  KernelCacheCapture: kernelCacheCapture,
+  KernelCacheNodeGroup: kernelCacheNodeGroup,
+  KernelCacheNode: kernelCacheNode,
 }
 
 export function overlayFor(kind: string | undefined): Overlay | undefined {

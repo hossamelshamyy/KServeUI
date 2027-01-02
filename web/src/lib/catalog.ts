@@ -87,3 +87,8 @@ export function isClusterScoped(
   }
   return entry?.scope === 'Cluster'
 }
+
+/** Kinds created and updated only by controllers and shown read-only in the UI. */
+export function isSystemManagedKind(kind: string | undefined): boolean {
+  return kind === 'KernelCacheNode'
+}

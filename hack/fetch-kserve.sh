@@ -27,6 +27,7 @@ mkdir -p "$(dirname "$dest")"
 git clone --quiet --filter=blob:none --no-checkout --depth 1 --branch "$ref" "$repo" "$dest"
 git -C "$dest" sparse-checkout set --no-cone \
   '/config/' \
+  "/install/v${version%%-*}/kserve.yaml" \
   '/pkg/constants/' \
   '/pkg/apis/serving/' \
   '/pkg/openapi/' \

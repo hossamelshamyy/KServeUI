@@ -18,10 +18,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -29,6 +31,7 @@ import (
 	"sort"
 	"strings"
 
+	yamlutil "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
 
@@ -168,7 +171,7 @@ func run() error {
 		return fmt.Errorf("KServe source %s is not checked out at tag %s", *src, tag)
 	}
 
-	sources, err := collectCRDs(*src)
+	sources, err := collectCRDs(*src, base)
 	if err != nil {
 		return err
 	}
@@ -252,7 +255,7 @@ func run() error {
 	return nil
 }
 
-func collectCRDs(src string) ([]sourceFile, error) {
+func collectCRDs(src, baseVersion string) ([]sourceFile, error) {
 	root := filepath.Join(src, "config", "crd", "full")
 	var out []sourceFile
 	seenBase := map[string]string{}
@@ -297,6 +300,64 @@ func collectCRDs(src string) ([]sourceFile, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].manifestPath < out[j].manifestPath })
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no CustomResourceDefinitions found under %s", root)
+	}
+	installCRDs, err := collectInstallCRDs(src, baseVersion, seenBase)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, installCRDs...)
+	sort.Slice(out, func(i, j int) bool { return out[i].manifestPath < out[j].manifestPath })
+	return out, nil
+}
+
+// collectInstallCRDs adds KernelCache CRDs that ship in the pinned release
+// install manifest but are not part of config/crd/full.
+func collectInstallCRDs(src, baseVersion string, seenBase map[string]string) ([]sourceFile, error) {
+	rel := filepath.Join("install", "v"+baseVersion, "kserve.yaml")
+	path := filepath.Join(src, rel)
+	content, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	decoder := yamlutil.NewYAMLOrJSONDecoder(bytes.NewReader(content), 4096)
+	var out []sourceFile
+	for {
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
+			continue
+		}
+		var crd crdManifest
+		if err := json.Unmarshal(raw, &crd); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		if crd.Kind != "CustomResourceDefinition" || crd.Metadata.Name == "" || len(crd.Spec.Versions) == 0 {
+			continue
+		}
+		plural := crd.Spec.Names.Plural
+		if !strings.HasPrefix(plural, "kernelcache") {
+			continue
+		}
+		base := crd.Metadata.Name + ".yaml"
+		if prev, ok := seenBase[base]; ok {
+			return nil, fmt.Errorf("duplicate CRD file name %s (%s and %s)", base, prev, rel)
+		}
+		seenBase[base] = rel
+		manifestPath := filepath.ToSlash(rel) + "#" + crd.Metadata.Name
+		out = append(out, sourceFile{
+			manifestPath: manifestPath,
+			baseName:     base,
+			content:      append([]byte(nil), raw...),
+			crd:          crd,
+		})
 	}
 	return out, nil
 }

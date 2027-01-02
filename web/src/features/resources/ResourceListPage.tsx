@@ -22,6 +22,7 @@ import {
   findCatalogResource,
   findDiscovered,
   isClusterScoped,
+  isSystemManagedKind,
   sectionForResource,
 } from '@/lib/catalog'
 import { groupSegment } from '@/api/types'
@@ -52,7 +53,9 @@ export function ResourceListPage() {
   const auth = useAuth()
   const targetRulesNamespace = clusterScoped ? 'default' : namespace || 'default'
   const rulesCurrent = auth.rulesNamespace === targetRulesNamespace
-  const creatable = Boolean(entry || discovered)
+  const resourceKind = entry?.kind ?? discovered?.kind ?? gvr.resource
+  const systemManaged = isSystemManagedKind(resourceKind)
+  const creatable = Boolean(entry || discovered) && !systemManaged
   const canCreate =
     creatable &&
     rulesCurrent &&
@@ -132,7 +135,7 @@ export function ResourceListPage() {
     setLabelSelector(labelInput.trim())
   }
 
-  const kind = entry?.kind ?? discovered?.kind ?? gvr.resource
+  const kind = resourceKind
   const items = query.data?.items ?? []
   const showNamespace = !clusterScoped && namespace === ''
 
@@ -180,6 +183,11 @@ export function ResourceListPage() {
             </Button>
           )}
         </div>
+        {systemManaged && (
+          <p className="text-xs text-neutral-dark">
+            This resource is created and updated by the KernelCache node agent and is read-only.
+          </p>
+        )}
         {creatable && !canCreate && <p className="text-xs text-neutral-dark">{createHint}</p>}
         {(entry?.description || (!entry && discovered)) && (
           <p className="max-w-3xl text-sm text-neutral-dark">

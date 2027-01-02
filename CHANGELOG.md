@@ -8,6 +8,44 @@ is built from KServe `0.21.x`.
 
 ## [Unreleased]
 
+## [0.21.0-ui.7] - 2027-01-02
+
+UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
+release; interfaces and behaviour may change between releases.
+
+### Added
+
+- **Kernel Cache resources**: added generated schemas and catalog entries for
+  the four KServe v0.21 KernelCache CRDs (`KernelCache`, `KernelCacheCapture`,
+  `KernelCacheNodeGroup`, `KernelCacheNode`) from the pinned
+  `install/v0.21.0/kserve.yaml` manifest. A new `/kernel-cache` page shows
+  caches, captures, node groups and node reports, with create/edit forms for
+  the namespaced resources, reference selectors and a read-only node view. The
+  feature is supported only when the cluster already has KernelCache CRDs;
+  cluster checks and an explanatory empty state cover clusters without them.
+- **Reusable EPP configurations**: a new sidebar page backed by
+  `LLMInferenceServiceConfig` lets users create one reusable inline
+  EndpointPickerConfig and reference it from multiple LLMInferenceServices
+  through `spec.baseRefs`. The form reuses the EPP builder, marks reusable
+  configurations with a label, warns when an EPP config is missing and labels
+  reusable entries in the base-config reference dropdown.
+
+### Changed
+
+- **Tiered dependency graph**: graph nodes now carry a semantic tier
+  (target → KServe CRDs → Gateway/routing CRDs → native Kubernetes resources →
+  pods). The backend adds `HTTPRoute` backendRef, `InferencePool`
+  endpointPickerRef and related reference edges and fetches the referenced
+  Services/Pools. The React Flow layout groups nodes into tier columns and the
+  view includes a level legend.
+- **KServe-only dashboard data**: pod phases, readiness/restarts and resource
+  allocations now include only KServe-managed pods (InferenceService,
+  InferenceGraph, LLMInferenceService and KServe workload labels). Events are
+  filtered to KServe resources and their managed pods, recent dashboard events
+  are returned by the overview endpoint, and KernelCache/LocalModel/Serving
+  runtime resources are included in resource health.
+- Updated README, changelog, OpenAPI schemas and generated API client.
+
 ## [0.21.0-ui.6] - 2027-01-02
 
 UI-only release targeting KServe v0.21.0. **Beta status**: this is a beta
@@ -284,7 +322,8 @@ tag is created by a maintainer following [docs/release.md](docs/release.md).
 - LocalModelCache follows the 0.21 schema (`sourceModelUri`, `modelSize`,
   `nodeGroups`); older per-model fields are not shown.
 
-[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.6...HEAD
+[Unreleased]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.7...HEAD
+[0.21.0-ui.7]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.6...v0.21.0-ui.7
 [0.21.0-ui.6]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.5...v0.21.0-ui.6
 [0.21.0-ui.5]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.4...v0.21.0-ui.5
 [0.21.0-ui.4]: https://github.com/hossamelshamyy/KServeUI/compare/v0.21.0-ui.3...v0.21.0-ui.4

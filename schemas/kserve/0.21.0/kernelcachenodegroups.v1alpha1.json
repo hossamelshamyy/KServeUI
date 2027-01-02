@@ -1,0 +1,76 @@
+{
+  "group": "serving.kserve.io",
+  "version": "v1alpha1",
+  "kind": "KernelCacheNodeGroup",
+  "plural": "kernelcachenodegroups",
+  "singular": "kernelcachenodegroup",
+  "listKind": "KernelCacheNodeGroupList",
+  "shortNames": [
+    "kcng"
+  ],
+  "scope": "Cluster",
+  "served": true,
+  "storage": true,
+  "printerColumns": [
+    {
+      "name": "Age",
+      "type": "date",
+      "jsonPath": ".metadata.creationTimestamp"
+    }
+  ],
+  "openAPIV3Schema": {
+    "properties": {
+      "apiVersion": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "metadata": {
+        "type": "object"
+      },
+      "spec": {
+        "properties": {
+          "nodeSelector": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "minProperties": 1,
+            "type": "object"
+          },
+          "tolerations": {
+            "items": {
+              "properties": {
+                "effect": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "operator": {
+                  "type": "string"
+                },
+                "tolerationSeconds": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "x-kubernetes-list-type": "atomic"
+          }
+        },
+        "required": [
+          "nodeSelector"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "sourceManifest": "install/v0.21.0/kserve.yaml#kernelcachenodegroups.serving.kserve.io"
+}

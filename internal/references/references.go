@@ -351,8 +351,19 @@ func resolveDependent(ctx context.Context, uc *auth.UserClients, resolver, names
 				return err
 			}
 			for i := range list.Items {
-				name := list.Items[i].GetName()
-				add(Option{Value: name, Label: name, Detail: ns})
+				item := &list.Items[i]
+				name := item.GetName()
+				detail := ns
+				reusable := item.GetLabels()["kserve-ui/reusable-epp"] == "true"
+				if !reusable {
+					if inline, found, _ := unstructured.NestedFieldNoCopy(item.Object, "spec", "router", "scheduler", "config", "inline"); found && inline != nil {
+						reusable = true
+					}
+				}
+				if reusable {
+					detail = ns + " · Reusable EPP"
+				}
+				add(Option{Value: name, Label: name, Detail: detail})
 			}
 		}
 		if len(result.Options) == 0 && len(result.Forbidden) == 0 && result.Hint == "" {

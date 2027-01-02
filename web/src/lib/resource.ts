@@ -159,6 +159,30 @@ export function resourceSummary(kind: string, object: KubeResource): string {
       return nestedString(object.spec, 'nodeGroup', 'name') ?? ''
     case 'LocalModelNodeGroup':
       return nestedString(object.spec, 'nodeSelector', 'nodeGroup') ?? ''
+    case 'KernelCache':
+      return nestedString(object.spec, 'artifact', 'imageReference') ?? ''
+    case 'KernelCacheCapture': {
+      const kind = nestedString(object.spec, 'sourceRef', 'kind')
+      const name = nestedString(object.spec, 'sourceRef', 'name')
+      return [kind, name].filter(Boolean).join('/')
+    }
+    case 'KernelCacheNodeGroup': {
+      const selector = object.spec?.nodeSelector
+      if (typeof selector === 'object' && selector !== null) {
+        return Object.entries(selector as Record<string, unknown>)
+          .map(([key, value]) => `${key}=${String(value)}`)
+          .join(', ')
+      }
+      return ''
+    }
+    case 'KernelCacheNode': {
+      const counts = object.status?.counts
+      if (typeof counts === 'object' && counts !== null) {
+        const record = counts as Record<string, unknown>
+        return `${record.cachesReady ?? 0} ready · ${record.cachesPreparing ?? 0} preparing · ${record.cachesError ?? 0} errors`
+      }
+      return ''
+    }
     default:
       return url ?? ''
   }

@@ -224,8 +224,25 @@ function Sidebar() {
             </Link>
           </li>
           <li>
+            <Link to="/kernel-cache" className={navLinkClass}>
+              Kernel cache
+            </Link>
+          </li>
+          <li>
             <Link to="/crds" className={navLinkClass}>
               All CRDs
+            </Link>
+          </li>
+        </ul>
+      </div>
+      <div>
+        <p className="px-2 pb-1 text-xs font-bold tracking-wide text-neutral-dark uppercase">
+          Endpoint picker
+        </p>
+        <ul className="flex flex-col gap-0.5">
+          <li>
+            <Link to="/epps" className={navLinkClass}>
+              Reusable EPP configurations
             </Link>
           </li>
         </ul>

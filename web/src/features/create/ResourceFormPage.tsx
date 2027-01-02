@@ -32,14 +32,19 @@ import { Textarea } from '@/design-system/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/design-system/ui/tabs'
 import { QueryError } from '@/features/common/QueryError'
 import { useNamespace } from '@/features/namespaces/NamespaceContext'
-import { findCatalogResource, findDiscovered, sectionForResource } from '@/lib/catalog'
+import {
+  findCatalogResource,
+  findDiscovered,
+  isSystemManagedKind,
+  sectionForResource,
+} from '@/lib/catalog'
 import { compileResourceSchema, toAjvSchema } from '@/lib/kubernetesSchema'
 import {
   explainKubeError,
   immutableSelectorRemediation,
   isImmutableSelectorError,
 } from '@/lib/kubeErrors'
-import { overlayFor } from '@/lib/overlays'
+import { overlayFor, reusableEppOverlay } from '@/lib/overlays'
 import { detectTransitions } from '@/lib/transitions'
 import { GenericResourceForm } from './GenericResourceForm'
 import { PrefillCompatibilityNotice } from './PrefillCompatibilityNotice'
@@ -110,7 +115,8 @@ export function ResourceFormPage() {
   const params = useParams({ strict: false }) as
     | { group?: string; version?: string; resource?: string; namespace?: string; name?: string }
     | undefined
-  const search = useSearch({ strict: false }) as { clone?: string; namespace?: string } | undefined
+  const search = useSearch({ strict: false }) as
+    { clone?: string; namespace?: string; kind?: string } | undefined
   const locationState = useRouterState({ select: (state) => state.location.state }) as
     { cloneObject?: Record<string, unknown> } | undefined
   const { namespace: selectedNamespace } = useNamespace()
@@ -135,7 +141,18 @@ export function ResourceFormPage() {
     )
   }
   if (entry?.kserve) {
-    return <CatalogResourceForm />
+    if (isSystemManagedKind(entry.kind)) {
+      return (
+        <div className="flex flex-col gap-4">
+          <h1 className="text-2xl font-bold tracking-tight">{entry.kind} is read-only</h1>
+          <Alert variant="info">
+            {entry.kind} objects are created and updated by the KernelCache node agent. They cannot
+            be created or edited from the UI.
+          </Alert>
+        </div>
+      )
+    }
+    return <CatalogResourceForm profile={search?.kind === 'epp' ? 'epp' : undefined} />
   }
   if (discoveryPending || crdsPending) {
     return (
@@ -178,6 +195,17 @@ export function ResourceFormPage() {
       ? locationState.cloneObject
       : undefined
   const kind = discovered?.kind ?? crd?.kind ?? gvr.resource
+  if (isSystemManagedKind(kind)) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-2xl font-bold tracking-tight">{kind} is read-only</h1>
+        <Alert variant="info">
+          {kind} objects are created and updated by the KernelCache node agent. They cannot be
+          created or edited from the UI.
+        </Alert>
+      </div>
+    )
+  }
   const namespaced = discovered ? discovered.namespaced : crd?.scope !== 'Cluster'
   const version = discovered?.version ?? crd?.preferredVersion ?? gvr.version
   const apiVersion = gvr.group === '' ? version : `${gvr.group}/${version}`
@@ -199,11 +227,12 @@ export function ResourceFormPage() {
   )
 }
 
-function CatalogResourceForm() {
+function CatalogResourceForm({ profile }: { profile?: 'epp' }) {
   const params = useParams({ strict: false }) as
     | { group?: string; version?: string; resource?: string; namespace?: string; name?: string }
     | undefined
-  const search = useSearch({ strict: false }) as { clone?: string; namespace?: string } | undefined
+  const search = useSearch({ strict: false }) as
+    { clone?: string; namespace?: string; kind?: string } | undefined
   const locationState = useRouterState({ select: (state) => state.location.state }) as
     { cloneObject?: Record<string, unknown> } | undefined
   const navigate = useNavigate()
@@ -235,7 +264,7 @@ function CatalogResourceForm() {
   const name = entry?.kind ?? gvr.resource
   const section = sectionForResource(catalog, gvr)
   const namespaced = entry ? entry.scope !== 'Cluster' : true
-  const overlay = overlayFor(entry?.kind)
+  const overlay = profile === 'epp' ? reusableEppOverlay : overlayFor(entry?.kind)
 
   const schemaQuery = useSchema(entry)
   const schema = schemaQuery.data?.openAPIV3Schema as JsonObject | undefined
@@ -256,7 +285,7 @@ function CatalogResourceForm() {
     enabled: isEdit && recreateOpen,
   })
   const initializedRef = useRef<string | null>(null)
-  const identity = `${isEdit ? 'edit' : 'create'}:${editNamespace}:${editName}:${cloneName ?? ''}:${cloneNamespace}:${entry?.kind ?? ''}:${defaultNamespace}`
+  const identity = `${profile ?? 'default'}:${isEdit ? 'edit' : 'create'}:${editNamespace}:${editName}:${cloneName ?? ''}:${cloneNamespace}:${entry?.kind ?? ''}:${defaultNamespace}`
 
   useEffect(() => {
     if (!entry || !schema || initializedRef.current === identity) {
@@ -290,7 +319,11 @@ function CatalogResourceForm() {
     setValues({
       apiVersion: entry.group === 'core' ? entry.version : `${entry.group}/${entry.version}`,
       kind: entry.kind,
-      metadata: { name: '', ...(namespaced ? { namespace: defaultNamespace } : {}) },
+      metadata: {
+        name: '',
+        ...(namespaced ? { namespace: defaultNamespace } : {}),
+        ...(profile === 'epp' ? { labels: { 'kserve-ui/reusable-epp': 'true' } } : {}),
+      },
       spec: {},
     })
   }, [
@@ -304,6 +337,7 @@ function CatalogResourceForm() {
     sourceQuery.data,
     namespaced,
     defaultNamespace,
+    profile,
   ])
 
   const setAt = useCallback((path: PathSegment[], value: unknown) => {
@@ -386,6 +420,22 @@ function CatalogResourceForm() {
     if (validatorRef.current?.schema !== schema) {
       const compiled = compileResourceSchema(toAjvSchema(schema))
       validatorRef.current = { schema, validate: compiled }
+    }
+    if (profile === 'epp') {
+      const spec = isJsonObject(current.spec) ? current.spec : {}
+      const router = isJsonObject(spec.router) ? spec.router : {}
+      const scheduler = isJsonObject(router.scheduler) ? router.scheduler : {}
+      const config = isJsonObject(scheduler.config) ? scheduler.config : {}
+      if (!isJsonObject(config.inline)) {
+        setErrorsByPath({})
+        setClientIssues([
+          'spec.router.scheduler.config.inline: add an Endpoint Picker configuration first',
+        ])
+        setFormError(
+          'Add an Endpoint Picker configuration before saving the reusable EPP resource.',
+        )
+        return false
+      }
     }
     const validate = validatorRef.current.validate
     if (validate(current)) {
@@ -778,11 +828,16 @@ function CatalogResourceForm() {
     )
   }
 
-  const title = isEdit
-    ? `Edit ${entry.kind}`
-    : cloneName
-      ? `Clone ${entry.kind}`
-      : `Create ${entry.kind}`
+  const title =
+    profile === 'epp'
+      ? isEdit
+        ? 'Edit reusable EPP configuration'
+        : 'Create reusable EPP configuration'
+      : isEdit
+        ? `Edit ${entry.kind}`
+        : cloneName
+          ? `Clone ${entry.kind}`
+          : `Create ${entry.kind}`
   const subtitle = isEdit ? editName : cloneName ? `${cloneName} → new resource` : undefined
   const backTarget = isEdit ? (
     <Link

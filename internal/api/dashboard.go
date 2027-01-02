@@ -47,6 +47,15 @@ type eventSummary struct {
 	Reasons  []nameCount `json:"reasons"`
 }
 
+type recentEvent struct {
+	Type      string `json:"type"`
+	Reason    string `json:"reason"`
+	Message   string `json:"message"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+
 type cacheSummary struct {
 	Installed       bool `json:"installed"`
 	Caches          int  `json:"caches"`
@@ -80,6 +89,7 @@ type dashboardOverview struct {
 	Cache          cacheSummary            `json:"cache"`
 	Quotas         []quotaUsage            `json:"quotas"`
 	Insights       []insight               `json:"insights"`
+	RecentEvents   []recentEvent           `json:"recentEvents"`
 }
 
 type dashboardResourceKind struct {
@@ -93,9 +103,30 @@ var dashboardResourceKinds = []dashboardResourceKind{
 	{"serving.kserve.io", "v1alpha2", "llminferenceserviceconfigs", "LLMInferenceServiceConfig", true},
 	{"serving.kserve.io", "v1alpha1", "inferencegraphs", "InferenceGraph", true},
 	{"serving.kserve.io", "v1alpha1", "trainedmodels", "TrainedModel", true},
+	{"serving.kserve.io", "v1alpha1", "servingruntimes", "ServingRuntime", true},
+	{"serving.kserve.io", "v1alpha1", "clusterservingruntimes", "ClusterServingRuntime", false},
+	{"serving.kserve.io", "v1alpha1", "clusterstoragecontainers", "ClusterStorageContainer", false},
 	{"serving.kserve.io", "v1alpha1", "localmodelcaches", "LocalModelCache", false},
 	{"serving.kserve.io", "v1alpha1", "localmodelnamespacecaches", "LocalModelNamespaceCache", true},
+	{"serving.kserve.io", "v1alpha1", "localmodelnodegroups", "LocalModelNodeGroup", false},
 	{"serving.kserve.io", "v1alpha1", "localmodelnodes", "LocalModelNode", false},
+	{"serving.kserve.io", "v1alpha1", "kernelcaches", "KernelCache", true},
+	{"serving.kserve.io", "v1alpha1", "kernelcachecaptures", "KernelCacheCapture", true},
+	{"serving.kserve.io", "v1alpha1", "kernelcachenodegroups", "KernelCacheNodeGroup", false},
+	{"serving.kserve.io", "v1alpha1", "kernelcachenodes", "KernelCacheNode", false},
+}
+
+// podManagedByKServe reports whether a pod was created by a KServe workload.
+// Unrelated cluster pods must not appear in the KServe dashboard.
+func podManagedByKServe(pod *corev1.Pod) bool {
+	labels := pod.Labels
+	if labels == nil {
+		return false
+	}
+	return labels[inferenceServiceLabel] != "" ||
+		labels["serving.kserve.io/inferencegraph"] != "" ||
+		labels[appPartOfLabel] == llmInferenceServiceValue ||
+		labels["kserve.io/component"] == "workload"
 }
 
 // handleDashboardOverview aggregates resource health, workload phases, event
@@ -152,6 +183,7 @@ func buildDashboardOverview(
 		ResourceHealth: []resourceHealthSummary{},
 		Quotas:         []quotaUsage{},
 		Insights:       []insight{},
+		RecentEvents:   []recentEvent{},
 	}
 	modelTotal := 0
 	modelNotReady := 0
@@ -187,10 +219,17 @@ func buildDashboardOverview(
 	}
 	out.Cache.Installed = cacheInstalled
 
-	// Workload phases and restarts.
-	phaseCounts := map[string]int{}
+	// Workload phases and restarts: only KServe-managed pods.
+	managedPods := make([]*corev1.Pod, 0, len(pods))
+	podNames := map[string]bool{}
 	for i := range pods {
-		pod := &pods[i]
+		if podManagedByKServe(&pods[i]) {
+			managedPods = append(managedPods, &pods[i])
+			podNames[pods[i].Name] = true
+		}
+	}
+	phaseCounts := map[string]int{}
+	for _, pod := range managedPods {
 		phase := string(pod.Status.Phase)
 		if phase == "" {
 			phase = "Unknown"
@@ -216,11 +255,24 @@ func buildDashboardOverview(
 		out.Workloads.Phases = append(out.Workloads.Phases, nameCount{Name: phase, Count: count})
 	}
 
-	// Events by type and reason.
+	// Events by type and reason: only events about KServe resources or their
+	// managed pods.
+	resourceNames := map[string]map[string]bool{}
+	for kind, items := range resources {
+		names := map[string]bool{}
+		for i := range items {
+			names[items[i].GetName()] = true
+		}
+		resourceNames[kind] = names
+	}
 	typeCounts := map[string]int{}
 	reasonCounts := map[string]int{}
+	recent := make([]recentEvent, 0)
 	for i := range events {
 		event := &events[i]
+		if !eventAboutKServe(event, resourceNames, podNames) {
+			continue
+		}
 		eventType := event.Type
 		if eventType == "" {
 			eventType = "Normal"
@@ -233,9 +285,21 @@ func buildDashboardOverview(
 		if eventType == "Warning" {
 			out.Events.Warnings++
 		}
+		timestamp := eventTimestamp(event)
+		recent = append(recent, recentEvent{
+			Type: eventType, Reason: event.Reason, Message: event.Message,
+			Kind: event.InvolvedObject.Kind, Name: event.InvolvedObject.Name, Timestamp: timestamp,
+		})
 	}
 	out.Events.Types = sortedNameCounts(typeCounts, 0)
 	out.Events.Reasons = sortedNameCounts(reasonCounts, 6)
+	sort.SliceStable(recent, func(i, j int) bool {
+		return recent[i].Timestamp > recent[j].Timestamp
+	})
+	if len(recent) > 6 {
+		recent = recent[:6]
+	}
+	out.RecentEvents = recent
 
 	// Quota utilisation for CPU, memory and pods.
 	for i := range quotas {
@@ -357,6 +421,32 @@ func buildDashboardOverview(
 		return rank(out.Insights[i].Severity) < rank(out.Insights[j].Severity)
 	})
 	return out
+}
+
+func eventTimestamp(event *corev1.Event) string {
+	switch {
+	case !event.LastTimestamp.IsZero():
+		return event.LastTimestamp.UTC().Format("2006-01-02T15:04:05Z07:00")
+	case !event.EventTime.IsZero():
+		return event.EventTime.UTC().Format("2006-01-02T15:04:05Z07:00")
+	case !event.CreationTimestamp.IsZero():
+		return event.CreationTimestamp.UTC().Format("2006-01-02T15:04:05Z07:00")
+	default:
+		return ""
+	}
+}
+
+func eventAboutKServe(event *corev1.Event, resourceNames map[string]map[string]bool, podNames map[string]bool) bool {
+	kind := event.InvolvedObject.Kind
+	name := event.InvolvedObject.Name
+	if kind == "Pod" {
+		return podNames[name]
+	}
+	names, ok := resourceNames[kind]
+	if !ok {
+		return false
+	}
+	return names[name]
 }
 
 func unstructuredReadiness(obj *unstructured.Unstructured) string {

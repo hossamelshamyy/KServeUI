@@ -16,7 +16,7 @@ COPY internal ./internal
 COPY schemas ./schemas
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG VERSION=0.21.0-ui.6
+ARG VERSION=0.21.0-ui.7
 ARG KSERVE_VERSION=v0.21.0
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
     -ldflags "-X github.com/hossamelshamyy/KServeUI/internal/version.Version=${VERSION} -X github.com/hossamelshamyy/KServeUI/internal/version.KServeVersion=${KSERVE_VERSION}" \
