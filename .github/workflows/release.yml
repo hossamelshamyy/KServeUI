@@ -141,7 +141,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - name: Check for the Helm chart
         id: chart
         run: echo "present=$([ -f config/helm/kserve-ui/Chart.yaml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
