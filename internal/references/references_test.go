@@ -355,6 +355,14 @@ func TestResolveLLMInferenceServiceConfigsAcrossNamespaces(t *testing.T) {
 		&unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "serving.kserve.io/v1alpha2",
 			"kind":       "LLMInferenceServiceConfig",
+			"metadata": map[string]any{
+				"name": "reusable-epp", "namespace": "team-a",
+				"labels": map[string]any{"kserve-ui/reusable-epp": "true"},
+			},
+		}},
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "serving.kserve.io/v1alpha2",
+			"kind":       "LLMInferenceServiceConfig",
 			"metadata":   map[string]any{"name": "kserve-config-llm-template", "namespace": "kserve"},
 		}},
 		&unstructured.Unstructured{Object: map[string]any{
@@ -393,7 +401,7 @@ func TestResolveLLMInferenceServiceConfigsAcrossNamespaces(t *testing.T) {
 	for _, option := range resolved.Options {
 		byName[option.Value] = option.Detail
 	}
-	if len(byName) != 3 || byName["team-template"] != "team-a" || byName["shared-template"] != "team-a" || byName["kserve-config-llm-template"] != "kserve" {
+	if len(byName) != 4 || byName["team-template"] != "team-a" || byName["shared-template"] != "team-a" || byName["kserve-config-llm-template"] != "kserve" || byName["reusable-epp"] != "team-a · Reusable EPP" {
 		t.Errorf("team-a options = %+v", resolved.Options)
 	}
 }

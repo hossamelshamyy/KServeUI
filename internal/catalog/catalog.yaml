@@ -16,6 +16,8 @@ sections:
     title: Storage
   - id: model-cache
     title: Local model cache
+  - id: kernel-cache
+    title: Kernel cache
   - id: networking
     title: Networking
   - id: autoscaling
@@ -40,6 +42,10 @@ kserveKinds:
   LocalModelNamespaceCache: model-cache
   LocalModelNodeGroup: model-cache
   LocalModelNode: model-cache
+  KernelCache: kernel-cache
+  KernelCacheCapture: kernel-cache
+  KernelCacheNodeGroup: kernel-cache
+  KernelCacheNode: kernel-cache
 
 descriptions:
   InferenceService: Serves a model (predictor, optional transformer and explainer) with KServe using Knative or RawDeployment mode.
@@ -54,6 +60,10 @@ descriptions:
   LocalModelNamespaceCache: Namespaced variant of LocalModelCache for caching a model on local node groups.
   LocalModelNodeGroup: Selects nodes and storage settings for local model caching.
   LocalModelNode: Records the local models available on one Kubernetes node.
+  KernelCache: Describes a completed immutable OCI artifact of runtime-generated GPU kernels and its target node group.
+  KernelCacheCapture: Coordinates a capture session that packages a serving workload's generated GPU kernel cache into an OCI artifact.
+  KernelCacheNodeGroup: Selects the nodes that can prepare and serve KernelCache artifacts and their tolerations.
+  KernelCacheNode: Reports which KernelCache artifacts are prepared and used on one Kubernetes node.
   GatewayClass: Defines a Gateway implementation class and its controller.
   Gateway: Provisions a data-plane proxy and its listeners for routing traffic into the cluster.
   HTTPRoute: Routes HTTP requests from a Gateway to backend services such as an InferencePool.

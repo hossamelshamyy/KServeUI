@@ -33,6 +33,7 @@ type graphNode struct {
 	Namespace  string           `json:"namespace,omitempty"`
 	Name       string           `json:"name"`
 	Layer      string           `json:"layer"`
+	Tier       int              `json:"tier"`
 	State      string           `json:"state"`
 	Detail     string           `json:"detail,omitempty"`
 	Containers []graphContainer `json:"containers,omitempty"`
@@ -110,31 +111,80 @@ func (s *Server) collectGraphReferences(ctx context.Context, uc *auth.UserClient
 		return obj
 	}
 	gateway := ownedCandidate{"gateway.networking.k8s.io", "v1", "gateways"}
+	service := ownedCandidate{"", "v1", "services"}
 	configMap := ownedCandidate{"", "v1", "configmaps"}
 	poolV1 := ownedCandidate{"inference.networking.k8s.io", "v1", "inferencepools"}
 	poolAlpha := ownedCandidate{"inference.networking.x-k8s.io", "v1alpha2", "inferencepools"}
 	llmConfig := ownedCandidate{"serving.kserve.io", "v1alpha2", "llminferenceserviceconfigs"}
 
-	for i := range items {
-		if items[i].Kind != "HTTPRoute" {
-			continue
-		}
-		parentRefs, _, _ := unstructured.NestedSlice(items[i].Object, "spec", "parentRefs")
-		for _, raw := range parentRefs {
-			ref, ok := raw.(map[string]any)
-			if !ok {
+	for i := 0; i < len(items); i++ {
+		item := &items[i]
+		switch item.Kind {
+		case "HTTPRoute":
+			parentRefs, _, _ := unstructured.NestedSlice(item.Object, "spec", "parentRefs")
+			for _, raw := range parentRefs {
+				ref, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				kind, _ := ref["kind"].(string)
+				if kind != "" && kind != "Gateway" {
+					continue
+				}
+				name, _ := ref["name"].(string)
+				refNS, _ := ref["namespace"].(string)
+				if refNS == "" {
+					refNS = item.Namespace
+				}
+				add(gateway, get(gateway, refNS, name))
+			}
+			rules, _, _ := unstructured.NestedSlice(item.Object, "spec", "rules")
+			for _, rawRule := range rules {
+				rule, ok := rawRule.(map[string]any)
+				if !ok {
+					continue
+				}
+				backendRefs, _ := rule["backendRefs"].([]any)
+				for _, rawBackend := range backendRefs {
+					ref, ok := rawBackend.(map[string]any)
+					if !ok {
+						continue
+					}
+					kind, _ := ref["kind"].(string)
+					if kind == "" {
+						kind = "Service"
+					}
+					name, _ := ref["name"].(string)
+					refNS, _ := ref["namespace"].(string)
+					if refNS == "" {
+						refNS = item.Namespace
+					}
+					switch kind {
+					case "InferencePool":
+						if obj := get(poolV1, refNS, name); obj != nil {
+							add(poolV1, obj)
+						} else {
+							add(poolAlpha, get(poolAlpha, refNS, name))
+						}
+					case "Service":
+						add(service, get(service, refNS, name))
+					}
+				}
+			}
+		case "InferencePool":
+			kind, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "kind")
+			if kind == "" {
+				kind = "Service"
+			}
+			if kind != "Service" {
 				continue
 			}
-			kind, _ := ref["kind"].(string)
-			if kind != "" && kind != "Gateway" {
-				continue
-			}
-			name, _ := ref["name"].(string)
-			refNS, _ := ref["namespace"].(string)
+			name, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "name")
+			refNS, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "namespace")
 			if refNS == "" {
-				refNS = items[i].Namespace
+				refNS = item.Namespace
 			}
-			add(gateway, get(gateway, refNS, name))
+			add(service, get(service, refNS, name))
 		}
 	}
 
@@ -223,6 +273,24 @@ func graphLayer(kind, resource string) string {
 		return "storage"
 	default:
 		return "other"
+	}
+}
+
+// graphTier returns the hierarchical column for a node: the target, KServe
+// custom resources, Gateway API resources, native Kubernetes resources and
+// finally pods.
+func graphTier(kind string) int {
+	switch kind {
+	case "LLMInferenceServiceConfig", "ServingRuntime", "ClusterServingRuntime",
+		"InferencePool", "InferenceModel", "InferenceObjective", "InferenceModelRewrite",
+		"KernelCache", "KernelCacheCapture", "KernelCacheNodeGroup", "KernelCacheNode":
+		return 1
+	case "HTTPRoute", "GRPCRoute", "TLSRoute", "Gateway", "GatewayClass":
+		return 2
+	case "Pod":
+		return 4
+	default:
+		return 3
 	}
 }
 
@@ -406,10 +474,15 @@ func buildOwnedGraph(target *unstructured.Unstructured, items []ownedItem) owned
 		if i == 0 {
 			layer = "target"
 		}
+		tier := graphTier(item.Kind)
+		if i == 0 {
+			layer = "target"
+			tier = 0
+		}
 		nodes = append(nodes, graphNode{
 			ID: id, Group: item.Group, Version: item.Version, Resource: item.Resource,
 			Kind: item.Kind, Namespace: item.Namespace, Name: item.Name, Layer: layer,
-			State: state, Detail: detail, Containers: podContainers(item.Object),
+			Tier: tier, State: state, Detail: detail, Containers: podContainers(item.Object),
 		})
 		byKindName[item.Kind+"/"+item.Namespace+"/"+item.Name] = i
 		byResourceName[item.Resource+"/"+item.Namespace+"/"+item.Name] = i
@@ -488,6 +561,18 @@ func buildOwnedGraph(target *unstructured.Unstructured, items []ownedItem) owned
 					addEdge(i, pod, "pool", "InferencePool selector matches pod labels")
 				}
 			}
+			pickerKind, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "kind")
+			if pickerKind == "" {
+				pickerKind = "Service"
+			}
+			pickerName, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "name")
+			pickerNS, _, _ := unstructured.NestedString(item.Object, "spec", "endpointPickerRef", "namespace")
+			if pickerNS == "" {
+				pickerNS = item.Namespace
+			}
+			if picker := findKind(pickerKind, pickerNS, pickerName); picker >= 0 {
+				addEdge(i, picker, "reference", fmt.Sprintf("InferencePool endpointPickerRef %s/%s", pickerKind, pickerName))
+			}
 		case "HTTPRoute":
 			parentRefs, _, _ := unstructured.NestedSlice(item.Object, "spec", "parentRefs")
 			for _, raw := range parentRefs {
@@ -506,6 +591,32 @@ func buildOwnedGraph(target *unstructured.Unstructured, items []ownedItem) owned
 				}
 				if parent := findKind("Gateway", refNS, name); parent >= 0 {
 					addEdge(parent, i, "route", fmt.Sprintf("HTTPRoute parentRef %s", name))
+				}
+			}
+			rules, _, _ := unstructured.NestedSlice(item.Object, "spec", "rules")
+			for _, rawRule := range rules {
+				rule, ok := rawRule.(map[string]any)
+				if !ok {
+					continue
+				}
+				backendRefs, _ := rule["backendRefs"].([]any)
+				for _, rawBackend := range backendRefs {
+					ref, ok := rawBackend.(map[string]any)
+					if !ok {
+						continue
+					}
+					kind, _ := ref["kind"].(string)
+					if kind == "" {
+						kind = "Service"
+					}
+					name, _ := ref["name"].(string)
+					refNS, _ := ref["namespace"].(string)
+					if refNS == "" {
+						refNS = item.Namespace
+					}
+					if backend := findKind(kind, refNS, name); backend >= 0 {
+						addEdge(i, backend, "backend", fmt.Sprintf("HTTPRoute backendRef %s/%s", kind, name))
+					}
 				}
 			}
 		case "HorizontalPodAutoscaler":
@@ -587,6 +698,9 @@ func buildOwnedGraph(target *unstructured.Unstructured, items []ownedItem) owned
 	}
 
 	sort.SliceStable(nodes, func(i, j int) bool {
+		if nodes[i].Tier != nodes[j].Tier {
+			return nodes[i].Tier < nodes[j].Tier
+		}
 		if nodes[i].Layer != nodes[j].Layer {
 			return nodes[i].Layer < nodes[j].Layer
 		}

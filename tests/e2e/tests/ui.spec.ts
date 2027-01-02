@@ -504,6 +504,7 @@ test('shows the dependency graph of an InferenceService', async ({ page, request
     await expect(
       page.getByRole('region', { name: /Dependency graph of InferenceService/ }),
     ).toBeVisible()
+    await expect(page.getByText('Gateway / routing CRDs')).toBeVisible()
     await page.getByText(/Accessible dependency table/).click()
     const parts = page.getByRole('table', { name: 'Dependency graph resources' })
     await expect(parts).toContainText(deploymentName)
@@ -557,5 +558,89 @@ test('creates a LocalModelNodeGroup with starters and selects it for a model cac
     await request.delete(`/api/v1/resources/serving.kserve.io/v1alpha1/localmodelnodegroups/-/${group}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
+  }
+})
+
+
+test('creates a reusable EPP configuration and selects it for an LLMInferenceService', async ({ page, request }) => {
+  const stamp = Date.now()
+  const eppName = `e2e-epp-config-${stamp}`
+  const llmName = `e2e-epp-use-${stamp}`
+  const authHeaders = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const configCollection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceserviceconfigs'
+  const llmCollection = '/api/v1/resources/serving.kserve.io/v1alpha2/llminferenceservices'
+  try {
+    await signIn(page)
+    await page.locator('aside').getByRole('link', { name: 'Reusable EPP configurations' }).click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Reusable EPP configurations' }),
+    ).toBeVisible()
+    await page.getByRole('link', { name: 'Create reusable EPP' }).first().click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Create reusable EPP configuration' }),
+    ).toBeVisible()
+    await page.locator('#metadata-name').fill(eppName)
+    await page.getByRole('button', { name: 'Apply Flow control preset' }).click()
+    await page.getByRole('button', { name: 'Validate and review' }).click()
+    await expect(page.getByText('Review and create')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Validation passed.')).toBeVisible()
+    await page.getByRole('button', { name: 'Create LLMInferenceServiceConfig' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: eppName })).toBeVisible({ timeout: 20_000 })
+
+    await page.locator('aside').getByRole('link', { name: 'Reusable EPP configurations' }).click()
+    const eppTable = page.getByRole('table', { name: 'Reusable EPP configurations' })
+    await expect(eppTable.getByRole('link', { name: eppName })).toBeVisible({ timeout: 20_000 })
+
+    const createdLlm = await request.post(`${llmCollection}?namespace=default`, {
+      headers: authHeaders,
+      data: {
+        apiVersion: 'serving.kserve.io/v1alpha2',
+        kind: 'LLMInferenceService',
+        metadata: { name: llmName, namespace: 'default' },
+        spec: { model: { uri: 'hf://demo/reusable-epp' }, replicas: 0 },
+      },
+    })
+    expect(createdLlm.ok()).toBeTruthy()
+    await page.goto(`/k/serving.kserve.io/v1alpha2/llminferenceservices/n/default/${llmName}/edit`)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Edit LLMInferenceService' }),
+    ).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Add base configurations' }).click()
+    const configRef = page.getByRole('combobox', { name: /^Configuration/ })
+    await configRef.click()
+    await configRef.fill(eppName)
+    const option = page.getByRole('option', { name: new RegExp(`^${eppName}`) })
+    await expect(option).toBeVisible({ timeout: 20_000 })
+    await option.click()
+    await expect(configRef).toHaveValue(eppName)
+  } finally {
+    await request.delete(`${llmCollection}/default/${llmName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    await request.delete(`${configCollection}/default/${eppName}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  }
+})
+
+test('shows KernelCache resources and form when the cluster supports KernelCache', async ({ page }) => {
+  await signIn(page)
+  await page.locator('aside').getByRole('link', { name: 'Kernel cache' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Kernel cache' })).toBeVisible()
+  if ((await page.getByRole('tab', { name: 'KernelCaches' }).count()) > 0) {
+    await expect(page.getByRole('tab', { name: 'KernelCaches' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Captures' }).click()
+    await expect(page.getByRole('tab', { name: 'Node groups' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Nodes' }).click()
+    await expect(page.getByRole('tab', { name: 'Nodes' })).toBeVisible()
+    await page.goto('/k/serving.kserve.io/v1alpha1/kernelcachenodegroups/new')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Create KernelCacheNodeGroup' }),
+    ).toBeVisible()
+    await expect(page.getByText('Node selection')).toBeVisible()
+  } else {
+    await expect(
+      page.getByText('KernelCache is not installed in this cluster'),
+    ).toBeVisible()
   }
 })

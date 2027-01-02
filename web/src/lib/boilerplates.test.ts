@@ -32,6 +32,10 @@ const localModelStarts: Record<string, string> = {
   localModelPersistentVolumeSpec: 'spec.persistentVolumeSpec',
 }
 
+const kernelCacheStarts: Record<string, string> = {
+  kernelCachePaths: 'spec.cachePaths',
+}
+
 describe('boilerplates', () => {
   it('provides a schema-valid starter for every JSON template field', () => {
     for (const [key, fieldPath] of Object.entries(starts)) {
@@ -58,6 +62,25 @@ describe('boilerplates', () => {
       const value = getBoilerplate(key)
       expect(value, key).toBeDefined()
       const schema = schemaAtPath(nodeGroupSchema, fieldPath.split('.'))
+      expect(schema, fieldPath).toBeDefined()
+      expect(validateResource(toAjvSchema(schema), value), key).toEqual([])
+    }
+  })
+
+  it('provides a schema-valid KernelCacheCapture cache paths starter', () => {
+    const captureSchema = JSON.parse(
+      fs.readFileSync(
+        schemaPath.replace(
+          'llminferenceservices.v1alpha2.json',
+          'kernelcachecaptures.v1alpha1.json',
+        ),
+        'utf8',
+      ),
+    ).openAPIV3Schema as JsonObject
+    for (const [key, fieldPath] of Object.entries(kernelCacheStarts)) {
+      const value = getBoilerplate(key)
+      expect(value, key).toBeDefined()
+      const schema = schemaAtPath(captureSchema, fieldPath.split('.'))
       expect(schema, fieldPath).toBeDefined()
       expect(validateResource(toAjvSchema(schema), value), key).toEqual([])
     }

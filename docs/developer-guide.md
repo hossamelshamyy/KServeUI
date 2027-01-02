@@ -112,16 +112,30 @@ schema in `web/src/lib/boilerplates.test.ts`.
   `spec.router.scheduler.config.inline` through the `epp` widget.
 - `GET /api/v1/owned/{group}/{version}/{resource}/{namespace}/{name}/graph`
   builds nodes and typed edges in `internal/api/ownedgraph.go`
-  (`buildOwnedGraph` is the pure edge builder). The **Dependencies** tab
-  lazy-loads `web/src/features/resources/DependencyGraph.tsx`, which renders
-  the layered graph with React Flow (`@xyflow/react`). Graph conversion and
-  state/layer labels are in `web/src/lib/dependencyGraph.ts`; the accessible
-  table and relationship list always remain available below the canvas.
-- `GET /api/v1/dashboard/overview?namespace=` aggregates resource health, pod
-  phases, events, ResourceQuota usage, LocalModel cache stats and insights
-  (`internal/api/dashboard.go`, pure `buildDashboardOverview`). Chart
-  primitives are in `web/src/design-system/Charts.tsx`; their legends and bar
-  labels wrap inside cards to avoid overflow on wide data.
+  (`buildOwnedGraph` is the pure edge builder). Nodes carry a semantic `tier`:
+  target, KServe CRDs, Gateway API resources, native Kubernetes resources and
+  pods. `collectGraphReferences` follows HTTPRoute backendRefs and
+  InferencePool endpointPickerRefs. The **Dependencies** tab lazy-loads
+  `web/src/features/resources/DependencyGraph.tsx`, which renders one tier per
+  column with React Flow (`@xyflow/react`). Graph conversion and labels are in
+  `web/src/lib/dependencyGraph.ts`; the accessible table and relationship list
+  always remain available below the canvas.
+- KernelCache CRDs are extracted by `cmd/gen-crds` from the pinned
+  `install/v0.21.0/kserve.yaml` in addition to `config/crd/full`. The
+  `/kernel-cache` page and overlays support the four resources when the
+  cluster already serves them. `hack/fetch-kserve.sh` sparse-checks out the
+  pinned install manifest for schema generation.
+- Reusable EPP configurations are `LLMInferenceServiceConfig` objects marked
+  with label `kserve-ui/reusable-epp=true`; `/epps` lists them and the create
+  form is the normal catalog form with `?kind=epp`, which swaps in
+  `reusableEppOverlay` and auto-adds the label.
+- `GET /api/v1/dashboard/overview?namespace=` aggregates resource health,
+  KServe-managed pod phases, KServe-filtered recent events, ResourceQuota
+  usage, LocalModel cache stats and insights (`internal/api/dashboard.go`, pure
+  `buildDashboardOverview`). `/cluster/allocations` also filters to
+  KServe-managed pods. Chart primitives are in
+  `web/src/design-system/Charts.tsx`; their legends and bar labels wrap inside
+  cards to avoid overflow on wide data.
 - The app shell is full width: there is no centered `max-w-content` column.
 - `Release` is still triggered by version tags, but its verify job checks that
   the tag commit is reachable from `origin/main` before any artifact is built

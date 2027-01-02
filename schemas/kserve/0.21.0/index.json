@@ -67,6 +67,70 @@
     {
       "group": "serving.kserve.io",
       "version": "v1alpha1",
+      "kind": "KernelCacheCapture",
+      "plural": "kernelcachecaptures",
+      "singular": "kernelcachecapture",
+      "listKind": "KernelCacheCaptureList",
+      "shortNames": [
+        "kcc"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "kernelcachecaptures.v1alpha1.json",
+      "manifest": "crds/kernelcachecaptures.serving.kserve.io.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "KernelCacheNodeGroup",
+      "plural": "kernelcachenodegroups",
+      "singular": "kernelcachenodegroup",
+      "listKind": "KernelCacheNodeGroupList",
+      "shortNames": [
+        "kcng"
+      ],
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "kernelcachenodegroups.v1alpha1.json",
+      "manifest": "crds/kernelcachenodegroups.serving.kserve.io.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "KernelCacheNode",
+      "plural": "kernelcachenodes",
+      "singular": "kernelcachenode",
+      "listKind": "KernelCacheNodeList",
+      "shortNames": [
+        "kcn"
+      ],
+      "scope": "Cluster",
+      "served": true,
+      "storage": true,
+      "schema": "kernelcachenodes.v1alpha1.json",
+      "manifest": "crds/kernelcachenodes.serving.kserve.io.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
+      "kind": "KernelCache",
+      "plural": "kernelcaches",
+      "singular": "kernelcache",
+      "listKind": "KernelCacheList",
+      "shortNames": [
+        "kc"
+      ],
+      "scope": "Namespaced",
+      "served": true,
+      "storage": true,
+      "schema": "kernelcaches.v1alpha1.json",
+      "manifest": "crds/kernelcaches.serving.kserve.io.yaml"
+    },
+    {
+      "group": "serving.kserve.io",
+      "version": "v1alpha1",
       "kind": "LLMInferenceServiceConfig",
       "plural": "llminferenceserviceconfigs",
       "singular": "llminferenceserviceconfig",

@@ -1627,6 +1627,15 @@ export interface components {
             cache: components["schemas"]["CacheSummary"];
             quotas: components["schemas"]["QuotaUsage"][];
             insights: components["schemas"]["Insight"][];
+            recentEvents: components["schemas"]["RecentEvent"][];
+        };
+        RecentEvent: {
+            type: string;
+            reason: string;
+            message: string;
+            kind: string;
+            name: string;
+            timestamp?: string;
         };
         ResourceHealth: {
             kind: string;
@@ -1688,6 +1697,8 @@ export interface components {
             namespace?: string;
             name: string;
             layer: string;
+            /** @description Hierarchical column: 0 target, 1 KServe CRDs, 2 Gateway API resources, 3 native Kubernetes resources, 4 pods. */
+            tier: number;
             state: string;
             detail?: string;
             containers?: components["schemas"]["GraphContainer"][];

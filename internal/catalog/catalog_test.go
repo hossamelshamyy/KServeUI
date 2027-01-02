@@ -41,6 +41,7 @@ func TestLoad(t *testing.T) {
 		"InferenceService", "TrainedModel", "InferenceGraph", "ServingRuntime", "ClusterServingRuntime",
 		"ClusterStorageContainer", "LLMInferenceService", "LLMInferenceServiceConfig",
 		"LocalModelCache", "LocalModelNamespaceCache", "LocalModelNodeGroup", "LocalModelNode",
+		"KernelCache", "KernelCacheCapture", "KernelCacheNodeGroup", "KernelCacheNode",
 	}
 	if len(kserveKinds) != len(wantKinds) {
 		t.Fatalf("KServe kinds in catalog = %d, want %d", len(kserveKinds), len(wantKinds))
@@ -94,7 +95,7 @@ func TestLoad(t *testing.T) {
 			t.Errorf("missing related resource %s", want)
 		}
 	}
-	if total < 12+len(related) {
+	if total < 16+len(related) {
 		t.Errorf("total catalog entries = %d", total)
 	}
 }

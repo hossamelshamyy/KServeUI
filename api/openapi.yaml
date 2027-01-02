@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KServe UI API
-  version: 0.21.0-ui.6
+  version: 0.21.0-ui.7
   description: |
     HTTP API of the KServe UI backend.
 
@@ -1064,7 +1064,7 @@ components:
             type: string
     DashboardOverview:
       type: object
-      required: [resourceHealth, workloads, events, cache, quotas, insights]
+      required: [resourceHealth, workloads, events, cache, quotas, insights, recentEvents]
       properties:
         namespace:
           type: string
@@ -1086,6 +1086,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Insight'
+        recentEvents:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentEvent'
+    RecentEvent:
+      type: object
+      required: [type, reason, message, kind, name]
+      properties:
+        type:
+          type: string
+        reason:
+          type: string
+        message:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        timestamp:
+          type: string
     ResourceHealth:
       type: object
       required: [kind, total, ready, notReady, unknown]
@@ -1200,7 +1220,7 @@ components:
             $ref: '#/components/schemas/GraphEdge'
     GraphNode:
       type: object
-      required: [id, group, version, resource, kind, name, layer, state]
+      required: [id, group, version, resource, kind, name, layer, tier, state]
       properties:
         id:
           type: string
@@ -1218,6 +1238,9 @@ components:
           type: string
         layer:
           type: string
+        tier:
+          type: integer
+          description: "Hierarchical column: 0 target, 1 KServe CRDs, 2 Gateway API resources, 3 native Kubernetes resources, 4 pods."
         state:
           type: string
         detail:

@@ -121,6 +121,14 @@ const inferencePoolSpec = (): unknown => ({
   targetPorts: [{ number: 8000 }],
 })
 
+const kernelCachePaths = (): unknown => [
+  {
+    containerName: 'main',
+    containerPath: '/root/.cache',
+    ociPath: 'io.vllm.cache',
+  },
+]
+
 export const boilerplates: Record<string, Boilerplate> = {
   podTemplate: {
     label: 'Pod template starter',
@@ -162,6 +170,12 @@ export const boilerplates: Record<string, Boilerplate> = {
     description:
       'A local hostPath volume with a node affinity placeholder, 1Gi capacity and Delete reclaim policy.',
     create: localModelPersistentVolumeSpec,
+  },
+  kernelCachePaths: {
+    label: 'Kernel cache paths starter',
+    description:
+      'One vLLM cache mount: main container /root/.cache mapped to OCI path io.vllm.cache.',
+    create: kernelCachePaths,
   },
 }
 

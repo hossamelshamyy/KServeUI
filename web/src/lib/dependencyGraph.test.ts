@@ -12,7 +12,7 @@ import {
   nodeStateLabel,
 } from './dependencyGraph'
 
-function graphNode(id: string, layer: string, kind = 'Deployment'): GraphNode {
+function graphNode(id: string, layer: string, kind = 'Deployment', tier = 3): GraphNode {
   return {
     id,
     group: 'apps',
@@ -22,6 +22,7 @@ function graphNode(id: string, layer: string, kind = 'Deployment'): GraphNode {
     namespace: 'default',
     name: id,
     layer,
+    tier,
     state: 'ready',
   }
 }
@@ -36,36 +37,40 @@ const graph: OwnedGraph = {
     namespace: 'default',
     name: 'iris',
     layer: 'target',
+    tier: 0,
     state: 'ready',
   },
   nodes: [
-    graphNode('deployment', 'workload'),
-    graphNode('pod', 'pod', 'Pod'),
-    graphNode('service', 'service', 'Service'),
-    graphNode('orphan', 'config', 'ConfigMap'),
+    graphNode('deployment', 'workload', 'Deployment', 3),
+    graphNode('pod', 'pod', 'Pod', 4),
+    graphNode('service', 'service', 'Service', 3),
+    graphNode('config', 'config', 'LLMInferenceServiceConfig', 1),
   ],
   edges: [
     { from: 'target', to: 'deployment', type: 'owner' },
     { from: 'deployment', to: 'pod', type: 'selector' },
     { from: 'service', to: 'pod', type: 'service' },
     { from: 'target', to: 'service', type: 'owner' },
+    { from: 'target', to: 'config', type: 'config' },
   ],
 }
 
 describe('dependency graph layout', () => {
-  it('lays out nodes left-to-right by dependency depth from the target', () => {
+  it('lays out nodes left-to-right by semantic tier', () => {
     const layout = buildDependencyFlow(graph)
     const byId = new Map(layout.nodes.map((node) => [node.id, node]))
     expect(byId.get('target')?.position.x).toBe(0)
-    expect(byId.get('deployment')?.position.x).toBe(300)
-    expect(byId.get('service')?.position.x).toBe(300)
-    expect(byId.get('pod')?.position.x).toBe(600)
-    // Unreachable nodes still appear in the graph.
-    expect(byId.get('orphan')?.position.x).toBe(300)
+    expect(byId.get('config')?.position.x).toBe(300)
+    expect(byId.get('deployment')?.position.x).toBe(900)
+    expect(byId.get('service')?.position.x).toBe(900)
+    expect(byId.get('pod')?.position.x).toBe(1200)
     expect(layout.nodes).toHaveLength(5)
-    expect(layout.edges).toHaveLength(4)
+    expect(layout.edges).toHaveLength(5)
     expect(layout.edges.find((edge) => edge.source === 'deployment')?.label).toBe('selector')
-    expect(layout.edges.find((edge) => edge.source === 'target')?.animated).toBe(true)
+    expect(
+      layout.edges.find((edge) => edge.source === 'target' && edge.target === 'deployment')
+        ?.animated,
+    ).toBe(true)
   })
 
   it('computes names, labels and state colors', () => {

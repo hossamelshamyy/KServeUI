@@ -94,8 +94,14 @@ func TestBuildOwnedGraphRelationships(t *testing.T) {
 	if node := byKey["Deployment/iris-predictor"]; node.State != "ready" || node.Layer != "workload" {
 		t.Errorf("deployment node = %+v", node)
 	}
-	if node := byKey["Gateway/gateway"]; node.Layer != "gateway" || node.State != "ready" {
+	if node := byKey["Gateway/gateway"]; node.Layer != "gateway" || node.Tier != 2 || node.State != "ready" {
 		t.Errorf("gateway node = %+v", node)
+	}
+	if node := byKey["Deployment/iris-predictor"]; node.Tier != 3 {
+		t.Errorf("deployment tier = %d, want 3", node.Tier)
+	}
+	if node := byKey["Pod/iris-pod"]; node.Tier != 4 {
+		t.Errorf("pod tier = %d, want 4", node.Tier)
 	}
 
 	hasEdge := func(fromKind, fromName, toKind, toName, edgeType string) bool {
@@ -142,5 +148,88 @@ func TestBuildOwnedGraphUnknownStateAndNoItems(t *testing.T) {
 	graph := buildOwnedGraph(target, nil)
 	if len(graph.Nodes) != 0 || len(graph.Edges) != 0 || graph.Target.State != "unknown" {
 		t.Fatalf("graph = %+v", graph)
+	}
+}
+
+func TestBuildOwnedGraphRoutePoolServiceAndEndpoints(t *testing.T) {
+	target := testObject(map[string]any{
+		"apiVersion": "serving.kserve.io/v1alpha2",
+		"kind":       "LLMInferenceService",
+		"metadata":   map[string]any{"name": "llm", "namespace": "default"},
+	})
+	route := ownedItem{
+		Group: "gateway.networking.k8s.io", Version: "v1", Resource: "httproutes", Kind: "HTTPRoute", Namespace: "default", Name: "llm-route",
+		Object: map[string]any{
+			"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+			"metadata": map[string]any{"name": "llm-route", "namespace": "default"},
+			"spec": map[string]any{
+				"parentRefs": []any{map[string]any{"name": "gateway"}},
+				"rules":      []any{map[string]any{"backendRefs": []any{map[string]any{"kind": "InferencePool", "name": "pool"}}}},
+			},
+		},
+	}
+	pool := ownedItem{
+		Group: "inference.networking.k8s.io", Version: "v1", Resource: "inferencepools", Kind: "InferencePool", Namespace: "default", Name: "pool",
+		Object: map[string]any{
+			"apiVersion": "inference.networking.k8s.io/v1", "kind": "InferencePool",
+			"metadata": map[string]any{"name": "pool", "namespace": "default"},
+			"spec": map[string]any{
+				"endpointPickerRef": map[string]any{"kind": "Service", "name": "epp"},
+				"selector":          map[string]any{"matchLabels": map[string]any{"app": "llm"}},
+			},
+		},
+	}
+	eppService := ownedItem{
+		Group: "", Version: "v1", Resource: "services", Kind: "Service", Namespace: "default", Name: "epp",
+		Object: map[string]any{
+			"apiVersion": "v1", "kind": "Service",
+			"metadata": map[string]any{"name": "epp", "namespace": "default"},
+			"spec":     map[string]any{"selector": map[string]any{"app": "epp"}},
+		},
+	}
+	gateway := ownedItem{
+		Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways", Kind: "Gateway", Namespace: "default", Name: "gateway",
+		Object: map[string]any{
+			"apiVersion": "gateway.networking.k8s.io/v1", "kind": "Gateway",
+			"metadata": map[string]any{"name": "gateway", "namespace": "default"},
+		},
+	}
+	pod := ownedItem{
+		Group: "", Version: "v1", Resource: "pods", Kind: "Pod", Namespace: "default", Name: "llm-pod",
+		Object: map[string]any{
+			"apiVersion": "v1", "kind": "Pod",
+			"metadata": map[string]any{"name": "llm-pod", "namespace": "default", "labels": map[string]any{"app": "llm"}},
+			"spec":     map[string]any{"containers": []any{map[string]any{"name": "main", "image": "vllm"}}},
+			"status":   map[string]any{"phase": "Running"},
+		},
+	}
+	graph := buildOwnedGraph(target, []ownedItem{route, pool, eppService, gateway, pod})
+	byKey := map[string]graphNode{}
+	for _, node := range graph.Nodes {
+		byKey[node.Kind+"/"+node.Name] = node
+	}
+	if byKey["InferencePool/pool"].Tier != 1 || byKey["HTTPRoute/llm-route"].Tier != 2 || byKey["Service/epp"].Tier != 3 || byKey["Pod/llm-pod"].Tier != 4 {
+		t.Errorf("unexpected tiers: pool=%d route=%d service=%d pod=%d",
+			byKey["InferencePool/pool"].Tier, byKey["HTTPRoute/llm-route"].Tier, byKey["Service/epp"].Tier, byKey["Pod/llm-pod"].Tier)
+	}
+	hasEdge := func(fromKind, fromName, toKind, toName, edgeType string) bool {
+		from := byKey[fromKind+"/"+fromName].ID
+		to := byKey[toKind+"/"+toName].ID
+		for _, edge := range graph.Edges {
+			if edge.From == from && edge.To == to && edge.Type == edgeType {
+				return true
+			}
+		}
+		return false
+	}
+	for _, check := range []struct{ fromKind, fromName, toKind, toName, edgeType string }{
+		{"HTTPRoute", "llm-route", "InferencePool", "pool", "backend"},
+		{"InferencePool", "pool", "Service", "epp", "reference"},
+		{"InferencePool", "pool", "Pod", "llm-pod", "pool"},
+		{"Gateway", "gateway", "HTTPRoute", "llm-route", "route"},
+	} {
+		if !hasEdge(check.fromKind, check.fromName, check.toKind, check.toName, check.edgeType) {
+			t.Errorf("missing edge %s/%s -> %s/%s (%s)", check.fromKind, check.fromName, check.toKind, check.toName, check.edgeType)
+		}
 	}
 }

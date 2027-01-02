@@ -374,6 +374,24 @@ export default function DependencyGraph({ gvr, namespace, name, kind }: Dependen
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 text-xs text-neutral-dark">
+        <span className="font-semibold text-foreground">Levels:</span>
+        {[
+          'Target resource',
+          'KServe CRDs',
+          'Gateway / routing CRDs',
+          'Native Kubernetes resources',
+          'Pods',
+        ].map((label, index) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <span className="flex size-4 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+              {index}
+            </span>
+            {label}
+          </span>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 text-xs text-neutral-dark">
         <span className="flex items-center gap-1.5 font-semibold text-foreground">
           <Box aria-hidden="true" className="size-3.5 text-primary" />
           States:

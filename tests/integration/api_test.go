@@ -1153,8 +1153,9 @@ func TestAPI(t *testing.T) {
 		if allocNamespace == nil {
 			t.Fatalf("namespace %s missing from allocations: %+v", namespace, allocations.Namespaces)
 		}
-		if allocNamespace.Allocated.CPU != 3250 || allocNamespace.Allocated.Memory != 6<<30 || allocNamespace.Allocated.Accelerators["nvidia.com/gpu"] != 1 {
-			t.Errorf("%s allocated = %+v, want cpu=3250 memory=6Gi gpu=1", namespace, allocNamespace.Allocated)
+		// Plain pods unrelated to KServe are excluded from dashboard allocations.
+		if allocNamespace.Allocated.CPU != 3000 || allocNamespace.Allocated.Memory != 6<<30 || allocNamespace.Allocated.Accelerators["nvidia.com/gpu"] != 1 {
+			t.Errorf("%s allocated = %+v, want cpu=3000 memory=6Gi gpu=1", namespace, allocNamespace.Allocated)
 		}
 
 		workloads := map[string]api.WorkloadAllocation{}

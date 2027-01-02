@@ -41,7 +41,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/design-system/ui/tab
 import { useAuth } from '@/features/auth/AuthContext'
 import { canDo } from '@/features/auth/permissions'
 import { QueryError } from '@/features/common/QueryError'
-import { findCatalogResource, findDiscovered, sectionForResource } from '@/lib/catalog'
+import {
+  findCatalogResource,
+  findDiscovered,
+  isSystemManagedKind,
+  sectionForResource,
+} from '@/lib/catalog'
 import { isImmutableSelectorError, immutableSelectorRemediation } from '@/lib/kubeErrors'
 import { getConditions, resourceAge, resourceUrl } from '@/lib/resource'
 import { MetricsPanel } from '@/features/metrics/MetricsPanel'
@@ -127,6 +132,7 @@ export function ResourceDetailPage() {
   const discovered = findDiscovered(discovery, gvr.group, gvr.resource)
   const section = sectionForResource(catalog, gvr)
   const kind = entry?.kind ?? discovered?.kind ?? gvr.resource
+  const systemManaged = isSystemManagedKind(kind)
 
   const query = useResource(gvr, namespace, name)
   const auth = useAuth()
@@ -325,7 +331,7 @@ export function ResourceDetailPage() {
             {resource && <StatusBadge resource={resource} />}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {resource && (
+            {resource && !systemManaged && (
               <ResourceActions
                 gvr={gvr}
                 kind={kind}
@@ -346,7 +352,7 @@ export function ResourceDetailPage() {
               />
               Refresh
             </Button>
-            {resource && (
+            {resource && !systemManaged && (
               <Button
                 variant="outline"
                 size="sm"
@@ -362,7 +368,12 @@ export function ResourceDetailPage() {
             )}
           </div>
         </div>
-        {resource && !canDelete && (
+        {systemManaged && resource && (
+          <p className="text-xs text-neutral-dark">
+            This resource is reported by the KernelCache node agent and is read-only.
+          </p>
+        )}
+        {resource && !systemManaged && !canDelete && (
           <p className="text-xs text-neutral-dark">{deletePermissionHint}</p>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-dark">

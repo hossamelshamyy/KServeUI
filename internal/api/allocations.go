@@ -364,11 +364,17 @@ func (s *Server) handleAllocations(w http.ResponseWriter, r *http.Request, uc *a
 		writeKubeError(w, err)
 		return
 	}
+	managedPods := make([]corev1.Pod, 0, len(pods.Items))
+	for i := range pods.Items {
+		if podManagedByKServe(&pods.Items[i]) {
+			managedPods = append(managedPods, pods.Items[i])
+		}
+	}
 	// Quotas are optional information: a user who may list pods but not
 	// ResourceQuotas still gets the allocations, simply without quotas.
 	quotas, err := uc.Typed.CoreV1().ResourceQuotas("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		quotas = &corev1.ResourceQuotaList{}
 	}
-	writeJSON(w, http.StatusOK, buildAllocations(nodes.Items, pods.Items, quotas.Items))
+	writeJSON(w, http.StatusOK, buildAllocations(nodes.Items, managedPods, quotas.Items))
 }

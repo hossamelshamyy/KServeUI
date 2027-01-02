@@ -46,7 +46,7 @@ function schemasByKind(): Map<string, { schema: SchemaFile; namespaced: boolean 
 describe('overlays', () => {
   it('has an overlay for every KServe resource kind', () => {
     const kinds = schemasByKind()
-    expect(kinds.size).toBe(12)
+    expect(kinds.size).toBe(16)
     for (const kind of kinds.keys()) {
       expect(overlays[kind], `overlay for ${kind}`).toBeDefined()
       expect(overlays[kind].kind).toBe(kind)

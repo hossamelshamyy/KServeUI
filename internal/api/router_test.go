@@ -262,8 +262,8 @@ func TestCatalogAndSchemaEndpoints(t *testing.T) {
 			}
 		}
 	}
-	if kserveKinds != 12 {
-		t.Fatalf("catalog has %d KServe kinds, want 12", kserveKinds)
+	if kserveKinds != 16 {
+		t.Fatalf("catalog has %d KServe kinds, want 16", kserveKinds)
 	}
 
 	rec = do(t, router, http.MethodGet, "/api/v1/schemas/serving.kserve.io/v1beta1/InferenceService")

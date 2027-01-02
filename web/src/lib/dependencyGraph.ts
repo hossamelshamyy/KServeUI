@@ -107,54 +107,30 @@ export function edgeColor(type: string): string {
       return '#f97316'
     case 'config':
       return '#84cc16'
+    case 'backend':
+      return '#0ea5e9'
+    case 'reference':
+      return '#a855f7'
     default:
       return '#94a3b8'
   }
 }
 
 /**
- * Converts an owned-resource graph into a layered, left-to-right React Flow
- * graph. Depth follows directed edges from the target so dependencies appear
- * to the right of the resources that reference them.
+ * Converts an owned-resource graph into a tiered, left-to-right React Flow
+ * graph. The backend assigns tiers (target, KServe CRDs, Gateway API,
+ * native Kubernetes resources, pods) so the layout stays organized and does
+ * not depend on arbitrary traversal order.
  */
 export function buildDependencyFlow(graph: OwnedGraph): DependencyFlowLayout {
   const allNodes = [graph.target, ...graph.nodes]
   const ids = new Set(allNodes.map((node) => node.id))
-  const outgoing = new Map<string, string[]>()
-  for (const id of ids) {
-    outgoing.set(id, [])
-  }
-  for (const edge of graph.edges) {
-    if (ids.has(edge.from) && ids.has(edge.to)) {
-      outgoing.get(edge.from)?.push(edge.to)
-    }
-  }
-
-  const depths = new Map<string, number>()
-  const queue: string[] = [graph.target.id]
-  depths.set(graph.target.id, 0)
-  while (queue.length > 0) {
-    const current = queue.shift() as string
-    const depth = depths.get(current) ?? 0
-    for (const next of outgoing.get(current) ?? []) {
-      if (!depths.has(next)) {
-        depths.set(next, depth + 1)
-        queue.push(next)
-      }
-    }
-  }
-  for (const node of graph.nodes) {
-    if (!depths.has(node.id)) {
-      depths.set(node.id, 1)
-    }
-  }
-
   const columns = new Map<number, GraphNode[]>()
   for (const node of allNodes) {
-    const depth = depths.get(node.id) ?? 1
-    const column = columns.get(depth) ?? []
+    const tier = node.id === graph.target.id ? 0 : (node.tier ?? 1)
+    const column = columns.get(tier) ?? []
     column.push(node)
-    columns.set(depth, column)
+    columns.set(tier, column)
   }
   for (const column of columns.values()) {
     column.sort((left, right) => {
@@ -171,16 +147,16 @@ export function buildDependencyFlow(graph: OwnedGraph): DependencyFlowLayout {
   }
 
   const flowNodes: DependencyFlowNode[] = []
-  const sortedDepths = Array.from(columns.keys()).sort((a, b) => a - b)
-  for (const depth of sortedDepths) {
-    const column = columns.get(depth) ?? []
+  const sortedTiers = Array.from(columns.keys()).sort((a, b) => a - b)
+  for (const tier of sortedTiers) {
+    const column = columns.get(tier) ?? []
     const columnHeight = column.length * NODE_HEIGHT + (column.length - 1) * ROW_GAP
     column.forEach((node, index) => {
       const y = index * (NODE_HEIGHT + ROW_GAP) - columnHeight / 2 + NODE_HEIGHT / 2
       flowNodes.push({
         id: node.id,
         type: 'dependency',
-        position: { x: depth * COLUMN_GAP, y },
+        position: { x: tier * COLUMN_GAP, y },
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         data: {

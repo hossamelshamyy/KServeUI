@@ -245,6 +245,46 @@ func (s *Server) handleClusterChecks(w http.ResponseWriter, r *http.Request, uc 
 		checks = append(checks, clusterCheck{ID: "localmodel", Title: "LocalModel cache", Status: summaryStatus, Message: summaryMessage})
 	}
 
+	// KernelCache is optional and installed only when the cluster has its CRDs
+	// and node agent.
+	kernelCacheCRDs := []string{"kernelcaches", "kernelcachecaptures", "kernelcachenodegroups", "kernelcachenodes"}
+	kernelCacheInstalled := true
+	for _, resource := range kernelCacheCRDs {
+		if !hasResource(ctx, uc, "serving.kserve.io/v1alpha1", resource) {
+			kernelCacheInstalled = false
+			break
+		}
+	}
+	if !kernelCacheInstalled {
+		checks = append(checks, clusterCheck{
+			ID: "kernelcache", Title: "Kernel cache", Status: checkStatusInfo,
+			Message: "KernelCache CRDs are not installed. Kernel Cache is supported only when the cluster already has its CRDs and controllers.",
+		})
+	} else {
+		status := checkStatusOK
+		var message string
+		ds, err := uc.Typed.AppsV1().DaemonSets(ns).Get(ctx, "kserve-kernelcachenode-agent", metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+			status = checkStatusWarning
+			message = fmt.Sprintf("KernelCache CRDs are installed but DaemonSet %s/%s was not found.", ns, "kserve-kernelcachenode-agent")
+		case apierrors.IsForbidden(err):
+			status = checkStatusWarning
+			message = fmt.Sprintf("Your user may not read the KernelCache node agent DaemonSet in namespace %s.", ns)
+		case err != nil:
+			status = checkStatusWarning
+			message = "Could not read the KernelCache node agent DaemonSet: " + err.Error()
+		case ds.Status.NumberReady == 0 && ds.Status.DesiredNumberScheduled == 0:
+			message = "KernelCache CRDs and node agent are installed; no nodes currently run the agent."
+		default:
+			message = fmt.Sprintf("KernelCache CRDs are installed and %d of %d node agent pod(s) are ready.", ds.Status.NumberReady, ds.Status.DesiredNumberScheduled)
+			if ds.Status.NumberReady < ds.Status.DesiredNumberScheduled {
+				status = checkStatusWarning
+			}
+		}
+		checks = append(checks, clusterCheck{ID: "kernelcache", Title: "Kernel cache", Status: status, Message: message})
+	}
+
 	// Dependencies
 	addons := []struct {
 		id, title, groupVersion, resource, missingStatus, missingMessage, presentMessage string
